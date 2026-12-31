@@ -203,6 +203,87 @@ class ErrorResponse(BaseModel):
     detail: str
 
 
+# ---------------------------------------------------------------------------
+# Authentication / users / tokens
+# ---------------------------------------------------------------------------
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=255)
+    password: str = Field(..., min_length=1, max_length=1024)
+
+
+class UserCreate(BaseModel):
+    username: str = Field(
+        ..., min_length=1, max_length=255, pattern=r"^[a-zA-Z0-9_.-]+$"
+    )
+    password: str = Field(..., min_length=8, max_length=1024)
+    display_name: Optional[str] = Field(None, max_length=255)
+    is_admin: bool = False
+
+
+class UserUpdate(BaseModel):
+    password: Optional[str] = Field(None, min_length=8, max_length=1024)
+    display_name: Optional[str] = Field(None, max_length=255)
+    is_admin: Optional[bool] = None
+    is_active: Optional[bool] = None
+
+
+class UserResponse(BaseModel):
+    id: str
+    username: str
+    display_name: Optional[str] = None
+    is_admin: bool
+    is_active: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("created_at")
+    def serialize_datetime(self, dt):
+        if dt is None:
+            return None
+        return dt.isoformat() + "Z" if dt.tzinfo is None else dt.isoformat()
+
+
+class UserListResponse(BaseModel):
+    users: List[UserResponse]
+
+
+class CurrentUserResponse(BaseModel):
+    """Shape of GET /auth/me: what the GUI needs to route itself."""
+
+    authenticated: bool  # a real user (or env-key admin) is attached
+    setup_required: bool  # users table is empty (legacy anonymous mode)
+    anonymous_admin: bool  # request is served by the legacy anonymous mode
+    user: Optional[UserResponse] = None
+
+
+class TokenCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+
+
+class TokenResponse(BaseModel):
+    id: str
+    name: str
+    # Only populated at creation; never exposed again afterwards
+    token: Optional[str] = None
+    created_at: datetime
+    last_used_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("created_at", "last_used_at")
+    def serialize_datetime(self, dt):
+        if dt is None:
+            return None
+        return dt.isoformat() + "Z" if dt.tzinfo is None else dt.isoformat()
+
+
+class TokenListResponse(BaseModel):
+    tokens: List[TokenResponse]
+
+
 # Webhook schemas
 ALLOWED_WEBHOOK_EVENTS = [
     "task.created",

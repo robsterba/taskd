@@ -72,6 +72,46 @@ def ensure_schema(engine) -> None:
                 )
             )
 
+    table_names = inspector.get_table_names()
+
+    # Multi-user ownership columns. The users table itself is new and
+    # created by create_all; tables missing entirely here were also just
+    # created fresh by create_all, so only alter existing ones. Existing
+    # rows keep user_id NULL (legacy anonymous mode) until the first
+    # account is bootstrapped.
+    if "tasks" in table_names and "user_id" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE tasks ADD COLUMN user_id VARCHAR(36)"))
+            conn.execute(
+                text("CREATE INDEX IF NOT EXISTS ix_tasks_user_id ON tasks (user_id)")
+            )
+
+    if "outcomes" in table_names:
+        outcome_columns = {c["name"] for c in inspector.get_columns("outcomes")}
+        if "user_id" not in outcome_columns:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE outcomes ADD COLUMN user_id VARCHAR(36)")
+                )
+                conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_outcomes_user_id ON outcomes (user_id)"
+                    )
+                )
+
+    if "webhooks" in table_names:
+        webhook_columns = {c["name"] for c in inspector.get_columns("webhooks")}
+        if "user_id" not in webhook_columns:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE webhooks ADD COLUMN user_id VARCHAR(36)")
+                )
+                conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_webhooks_user_id ON webhooks (user_id)"
+                    )
+                )
+
 
 def init_db():
     """Initialize database tables and run lightweight migrations."""

@@ -50,21 +50,44 @@ def test_legacy_database_gains_outcome_id():
     ensure_schema(engine)
 
     assert "outcome_id" in _column_names(engine, "tasks")
-    # The index is created alongside the column
+    assert "user_id" in _column_names(engine, "tasks")
+    # The indexes are created alongside the columns
     indexes = inspect(engine).get_indexes("tasks")
     assert any(ix["name"] == "ix_tasks_outcome_id" for ix in indexes)
+    assert any(ix["name"] == "ix_tasks_user_id" for ix in indexes)
 
-    # Existing rows survive with a NULL outcome_id
+    # Existing rows survive with NULL outcome_id / user_id
     with engine.begin() as conn:
-        row = conn.execute(text("SELECT id, name, outcome_id FROM tasks")).fetchone()
-    assert row == ("legacy-1", "Old task", None)
+        row = conn.execute(
+            text("SELECT id, name, outcome_id, user_id FROM tasks")
+        ).fetchone()
+    assert row == ("legacy-1", "Old task", None, None)
+
+
+def test_legacy_database_gains_outcome_user_columns():
+    """A pre-multi-user database with outcomes/webhooks gains user_id."""
+    engine = create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE tasks (id VARCHAR(36) PRIMARY KEY)"))
+        conn.execute(text("CREATE TABLE outcomes (id VARCHAR(36) PRIMARY KEY)"))
+        conn.execute(text("CREATE TABLE webhooks (id VARCHAR(36) PRIMARY KEY)"))
+
+    ensure_schema(engine)
+
+    assert "user_id" in _column_names(engine, "outcomes")
+    assert "user_id" in _column_names(engine, "webhooks")
 
 
 def test_migration_is_idempotent():
     engine = create_engine("sqlite://")
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE tasks (id VARCHAR(36) PRIMARY KEY)"))
+        conn.execute(text("CREATE TABLE outcomes (id VARCHAR(36) PRIMARY KEY)"))
+        conn.execute(text("CREATE TABLE webhooks (id VARCHAR(36) PRIMARY KEY)"))
 
     ensure_schema(engine)
     ensure_schema(engine)  # second run must be a no-op
     assert "outcome_id" in _column_names(engine, "tasks")
+    assert "user_id" in _column_names(engine, "tasks")
+    assert "user_id" in _column_names(engine, "outcomes")
+    assert "user_id" in _column_names(engine, "webhooks")

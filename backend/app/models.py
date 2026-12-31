@@ -19,6 +19,79 @@ from sqlalchemy.orm import relationship
 from .database import Base
 
 
+# ---------------------------------------------------------------------------
+# Users and credentials
+#
+# A database with no rows in `users` runs in legacy anonymous-admin mode
+# (single-user behavior, optional TASKD_API_KEY gate). Creating the first
+# user via /auth/bootstrap enables full authentication and backfills all
+# existing rows to that user, who becomes the admin.
+# ---------------------------------------------------------------------------
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    username = Column(String(255), unique=True, nullable=False, index=True)
+    # Format: pbkdf2_sha256$<iterations>$<salt_hex>$<hash_hex>
+    password_hash = Column(String(512), nullable=False)
+    display_name = Column(String(255), nullable=True)
+    is_admin = Column(Boolean, nullable=False, default=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    def __repr__(self):
+        return f"User(id={self.id}, username={self.username})"
+
+
+class AuthToken(Base):
+    """Personal API token (sent in the X-API-Key header, shown once at creation)."""
+
+    __tablename__ = "auth_tokens"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name = Column(String(255), nullable=False)
+    # SHA-256 hex digest of the raw token (tokens are high-entropy, so a
+    # fast hash is appropriate unlike passwords)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class AuthSession(Base):
+    """Login session; the primary key is the SHA-256 of the cookie token."""
+
+    __tablename__ = "sessions"
+
+    id = Column(String(64), primary_key=True)
+    user_id = Column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+
+
 # Association table for many-to-many relationship between tasks and tags
 class TaskTag(Base):
     __tablename__ = "task_tag"
@@ -57,6 +130,13 @@ class Webhook(Base):
     __tablename__ = "webhooks"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    # Owner of the webhook; NULL in legacy anonymous mode
+    user_id = Column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     url = Column(String(2048), nullable=False)
     secret = Column(String(128), nullable=False)
     events = Column(JSON, nullable=False, default=list)  # List of event type strings
@@ -101,6 +181,13 @@ class Outcome(Base):
     __tablename__ = "outcomes"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    # Owner; NULL in legacy anonymous mode, backfilled at bootstrap
+    user_id = Column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     name = Column(String(500), nullable=False, index=True)
     description = Column(Text, nullable=True)
     # active | achieved | paused | abandoned
@@ -137,6 +224,13 @@ class Task(Base):
     __tablename__ = "tasks"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    # Owner; NULL in legacy anonymous mode, backfilled at bootstrap
+    user_id = Column(
+        String(36),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     name = Column(String(500), nullable=False, index=True)
     description = Column(Text, nullable=True)
     status = Column(

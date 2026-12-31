@@ -9,12 +9,13 @@ from fastapi.responses import HTMLResponse
 from pathlib import Path
 
 from .database import init_db
-from .auth import require_api_key
+from .auth import get_current_user
 from .routers.tasks import router as tasks_router
 from .routers.tags import router as tags_router
 from .routers.webhooks import router as webhooks_router
 from .routers.outcomes import router as outcomes_router
 from .routers.system import router as system_router
+from .routers.auth import router as auth_router
 from .services.webhook_service import start_worker, stop_worker
 from .version import get_version
 
@@ -46,13 +47,17 @@ app = FastAPI(
 
 # Include routers
 # Health and version stay unauthenticated (container healthchecks, HA setup
-# validation); everything else requires the X-API-Key header when
-# TASKD_API_KEY is set.
+# validation). The auth router handles its own authentication (login and
+# bootstrap must be reachable without credentials). Everything else
+# resolves a user via session cookie or X-API-Key: a real account once
+# any user exists, or the legacy anonymous admin (with the optional
+# TASKD_API_KEY gate) while the users table is empty.
 app.include_router(system_router)
-app.include_router(tasks_router, dependencies=[Depends(require_api_key)])
-app.include_router(tags_router, dependencies=[Depends(require_api_key)])
-app.include_router(webhooks_router, dependencies=[Depends(require_api_key)])
-app.include_router(outcomes_router, dependencies=[Depends(require_api_key)])
+app.include_router(auth_router)
+app.include_router(tasks_router, dependencies=[Depends(get_current_user)])
+app.include_router(tags_router, dependencies=[Depends(get_current_user)])
+app.include_router(webhooks_router, dependencies=[Depends(get_current_user)])
+app.include_router(outcomes_router, dependencies=[Depends(get_current_user)])
 
 
 # Serve static files for React frontend

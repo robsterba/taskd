@@ -51,3 +51,14 @@ def client():
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def make_client(client):
+    """Factory for additional TestClients (fresh cookie jars) against the
+    same in-memory database — for testing multiple users at once."""
+
+    def make():
+        return TestClient(app)
+
+    return make
