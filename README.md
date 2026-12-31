@@ -59,6 +59,7 @@ A lightweight, self-hosted task management application with REST API and web GUI
 - **Recurring Tasks**: Daily/weekly/monthly/yearly recurrence rules with overdue roll-forward and optional end dates
 - **Outcome Plans**: Import an AI-authored plan and track it as daily/weekly/monthly tasks against a defined outcome — small plans or year-long ones (see [Outcome Plans](#outcome-plans))
 - **Filtering**: Filter by status, priority, tag, due date, or search text
+- **Due-Horizon Chips**: All / Today / This week / Later quick filters with live counts on the main list; overdue and undated tasks count as today's work
 - **Sorting**: Sort by created, updated, due date, priority, or name
 - **Web GUI**: Responsive React frontend served from the same container
 - **Integration Views**: Tasks created by integrations (e.g. docker-update-checker) get their own read-oriented GUI tab — summary strip, search, and one collapsible card per host — instead of cluttering the main list

@@ -141,6 +141,10 @@ function App() {
         integrations
           .filter(i => i.visible !== false && sources.includes(i.source))
           .forEach(i => params.append('exclude_source', i.source))
+        // Pull the maximum the API allows: completed recurring
+        // occurrences accumulate over the year and would otherwise
+        // crowd active tasks out of the default 100-task window
+        params.set('limit', '500')
       } else {
         params.set('source', activeTab)
         // Integration views render every task the integration created;

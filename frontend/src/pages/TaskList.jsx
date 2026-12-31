@@ -36,6 +36,39 @@ const loadStoredSort = () => {
   return SORT_OPTS.some(opt => opt.value === saved) ? saved : '-created_at'
 }
 
+// Due-horizon chips on the main list. Buckets are computed in the
+// browser's local timezone and are disjoint:
+//   today  overdue + due today + undated (undated work is always
+//          actionable, so it never drops out of the doing list)
+//   week   due within the next 7 days
+//   later  due beyond that
+const HORIZONS = [
+  { value: 'all', label: 'All' },
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: 'This week' },
+  { value: 'later', label: 'Later' }
+]
+
+const HORIZON_STORAGE_KEY = 'taskd:horizon'
+
+const loadStoredHorizon = () => {
+  const saved = localStorage.getItem(HORIZON_STORAGE_KEY)
+  return HORIZONS.some(h => h.value === saved) ? saved : 'all'
+}
+
+const horizonOf = (task) => {
+  if (!task.due_date) return 'today'
+  const due = new Date(task.due_date)
+  const startOfToday = new Date()
+  startOfToday.setHours(0, 0, 0, 0)
+  if (due < startOfToday || isSameDay(due, new Date())) return 'today'
+  const weekEnd = new Date(startOfToday)
+  weekEnd.setDate(weekEnd.getDate() + 7)
+  weekEnd.setHours(23, 59, 59, 999)
+  if (due <= weekEnd) return 'week'
+  return 'later'
+}
+
 const priorityClass = (priority) => {
   const map = {
     urgent: 'priority-urgent',
@@ -151,13 +184,22 @@ function TaskList({
     sort: loadStoredSort()
   }))
   const [showFilters, setShowFilters] = useState(false)
+  const [horizon, setHorizon] = useState(loadStoredHorizon)
+
+  const selectHorizon = (value) => {
+    localStorage.setItem(HORIZON_STORAGE_KEY, value)
+    setHorizon(value)
+  }
 
   const updateSort = (sort) => {
     localStorage.setItem(SORT_STORAGE_KEY, sort)
     setFilters(prev => ({ ...prev, sort }))
   }
 
-  const filteredTasks = tasks.filter(task => {
+  // Everything except the horizon lens; the chip counts are computed
+  // over this set so they stay truthful under status/tag/search
+  // filters
+  const preHorizonTasks = tasks.filter(task => {
     // Filter by status (array)
     if (filters.status.length > 0 && !filters.status.includes(task.status)) return false
 
@@ -173,6 +215,13 @@ function TaskList({
         !task.description?.toLowerCase().includes(filters.search.toLowerCase())) return false
     return true
   })
+
+  const horizonCounts = { all: preHorizonTasks.length, today: 0, week: 0, later: 0 }
+  preHorizonTasks.forEach(task => { horizonCounts[horizonOf(task)]++ })
+
+  const filteredTasks = horizon === 'all'
+    ? preHorizonTasks
+    : preHorizonTasks.filter(task => horizonOf(task) === horizon)
 
   // Sort tasks
   const sortedTasks = [...filteredTasks].sort((a, b) => {
@@ -271,6 +320,12 @@ function TaskList({
 
 
 
+  const emptyMessage =
+    horizon === 'today' ? 'Nothing due today - enjoy it.'
+    : horizon === 'week' ? 'Nothing due in the next 7 days.'
+    : horizon === 'later' ? 'Nothing due beyond this week.'
+    : 'No tasks found. Add one using the input above!'
+
   return (
     <div className="task-list">
       <div className="task-list-header">
@@ -294,6 +349,18 @@ function TaskList({
             {loading ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
+      </div>
+
+      <div className="horizon-chips">
+        {HORIZONS.map(h => (
+          <button
+            key={h.value}
+            className={`horizon-chip ${horizon === h.value ? 'active' : ''}`}
+            onClick={() => selectHorizon(h.value)}
+          >
+            {h.label} ({horizonCounts[h.value]})
+          </button>
+        ))}
       </div>
 
       {showFilters && (
@@ -396,6 +463,7 @@ function TaskList({
                 parent: 'none',
                 search: ''
               }))
+              selectHorizon('all')
             }}
             className="clear-filters"
           >
@@ -413,7 +481,7 @@ function TaskList({
         <>
           {taskCount === 0 ? (
             <div className="empty-state">
-              <p>No tasks found. Add one using the input above!</p>
+              <p>{emptyMessage}</p>
             </div>
           ) : (
             <div className="tasks-container">

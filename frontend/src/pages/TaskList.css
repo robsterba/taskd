@@ -306,3 +306,31 @@
   font-size: 0.9rem;
   border-top: 1px solid var(--border-subtle);
 }
+
+/* Due-horizon chips (All / Today / This week / Later) */
+.horizon-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.horizon-chip {
+  padding: 5px 14px;
+  font-size: 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.horizon-chip:hover {
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+
+.horizon-chip.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
