@@ -5,7 +5,7 @@ from typing import Optional, List, Tuple
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, and_, or_, desc, asc
 
-from ..models import Task, Tag, TaskTag
+from ..models import Task, Tag, TaskTag, Outcome
 from ..schemas import TaskCreate, TaskUpdate, TaskResponse, TaskDetailResponse
 from .tag_service import get_or_create_tags, normalize_tag_name
 from .webhook_service import dispatch_event
@@ -29,10 +29,26 @@ STATUS_ORDER = {
 PRIORITY_ORDER = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
 
 
+def owned_filter(user_id: Optional[str]):
+    """Ownership criterion: NULL owner in legacy anonymous mode, else the id."""
+    return Task.user_id.is_(None) if user_id is None else Task.user_id == user_id
+
+
+def _owned_outcome(db: Session, outcome_id: str, user_id: Optional[str]) -> bool:
+    """True when the outcome exists and belongs to the requesting user."""
+    outcome = db.query(Outcome).filter(Outcome.id == outcome_id).first()
+    if outcome is None:
+        return False
+    if user_id is None:
+        return outcome.user_id is None
+    return outcome.user_id == user_id
+
+
 def create_task(
     db: Session,
     task_data: TaskCreate,
     source: Optional[str] = None,
+    user_id: Optional[str] = None,
     _emit_event: bool = True,
     _commit: bool = True,
 ) -> Task:
@@ -43,6 +59,7 @@ def create_task(
         db: Database session
         task_data: Task creation data
         source: Source of task creation (defaults to 'api')
+        user_id: Owning user (None in legacy anonymous mode)
         _emit_event: Emit a task.created webhook event (False for internally
             spawned subtasks so the parent event carries the full subtree)
         _commit: Commit the task. Bulk creators (plan import) pass False
@@ -52,10 +69,15 @@ def create_task(
     Returns:
         The created Task instance
     """
-    # Validate parent_task_id exists and is not a subtask itself
+    # Validate parent_task_id exists, belongs to the same user, and is
+    # not a subtask itself
     parent_task = None
     if task_data.parent_task_id:
-        parent_task = db.query(Task).filter(Task.id == task_data.parent_task_id).first()
+        parent_task = (
+            db.query(Task)
+            .filter(Task.id == task_data.parent_task_id, owned_filter(user_id))
+            .first()
+        )
         if not parent_task:
             raise ValueError(
                 f"Parent task with id {task_data.parent_task_id} not found"
@@ -63,6 +85,10 @@ def create_task(
         # Check if parent is a subtask (would make this a 3rd level task)
         if parent_task.parent_task_id:
             raise ValueError("Subtasks cannot have subtasks (max nesting level is 1)")
+
+    # Validate the outcome exists and belongs to the same user
+    if task_data.outcome_id and not _owned_outcome(db, task_data.outcome_id, user_id):
+        raise ValueError(f"Outcome with id {task_data.outcome_id} not found")
 
     # Normalize and get tags
     tags = []
@@ -72,6 +98,7 @@ def create_task(
     # Create the task
     now = datetime.now(timezone.utc)
     task_dict = task_data.model_dump(exclude={"tags", "subtasks"})
+    task_dict["user_id"] = user_id
 
     # Apply defaults for optional fields that are None
     if task_dict.get("priority") is None:
@@ -122,6 +149,7 @@ def create_task(
                     name=subtask_name, parent_task_id=task.id, source=source or "api"
                 ),
                 source=source or "api",
+                user_id=user_id,
                 _emit_event=False,
             )
 
@@ -132,26 +160,31 @@ def create_task(
             "task.created",
             get_task_detail_response(db, task).model_dump(mode="json"),
             task_id=task.id,
+            user_id=user_id,
         )
 
     return task
 
 
 def get_task(
-    db: Session, task_id: str, include_subtasks: bool = True
+    db: Session,
+    task_id: str,
+    user_id: Optional[str] = None,
+    include_subtasks: bool = True,
 ) -> Optional[Task]:
     """
-    Get a single task by ID.
+    Get a single task by ID, scoped to the owning user.
 
     Args:
         db: Database session
         task_id: Task ID
+        user_id: Owning user (None in legacy anonymous mode)
         include_subtasks: Whether to eager load subtasks
 
     Returns:
         Task instance or None
     """
-    query = db.query(Task).filter(Task.id == task_id)
+    query = db.query(Task).filter(Task.id == task_id, owned_filter(user_id))
     if include_subtasks:
         query = query.options(joinedload(Task.subtasks), joinedload(Task.tags))
     return query.first()
@@ -171,9 +204,10 @@ def list_tasks(
     sort: Optional[str] = None,
     limit: int = 100,
     offset: int = 0,
+    user_id: Optional[str] = None,
 ) -> Tuple[List[Task], int]:
     """
-    List tasks with filtering and pagination.
+    List tasks with filtering and pagination, scoped to the owning user.
 
     Args:
         db: Database session
@@ -189,11 +223,12 @@ def list_tasks(
         sort: Field to sort by (prefix '-' for descending)
         limit: Max results per page
         offset: Page offset
+        user_id: Owning user (None in legacy anonymous mode)
 
     Returns:
         Tuple of (tasks, total_count)
     """
-    query = db.query(Task).options(joinedload(Task.tags))
+    query = db.query(Task).options(joinedload(Task.tags)).filter(owned_filter(user_id))
 
     # Build filters
     filters = []
@@ -295,15 +330,22 @@ def list_tasks(
     return tasks, total
 
 
-def get_task_sources(db: Session) -> List[str]:
+def get_task_sources(db: Session, user_id: Optional[str] = None) -> List[str]:
     """
-    Distinct task creation sources, alphabetically ordered.
+    Distinct task creation sources for the owning user, alphabetically
+    ordered.
 
     Used by the GUI to discover which integrations (e.g.
     docker-update-checker) have created tasks, without scanning the
     full task list.
     """
-    rows = db.query(Task.source).distinct().order_by(asc(Task.source)).all()
+    rows = (
+        db.query(Task.source)
+        .filter(owned_filter(user_id))
+        .distinct()
+        .order_by(asc(Task.source))
+        .all()
+    )
     return [row[0] for row in rows if row[0]]
 
 
@@ -349,9 +391,10 @@ def update_task(
     task_id: str,
     update_data: TaskUpdate,
     requester_source: Optional[str] = None,
+    user_id: Optional[str] = None,
 ) -> Optional[Task]:
     """
-    Update a task.
+    Update a task, scoped to the owning user.
 
     Args:
         db: Database session
@@ -360,24 +403,37 @@ def update_task(
         requester_source: Value of the request's source header, if any.
             Identifies integration-initiated updates (DUC reconcile),
             which do not trigger Semaphore deployments.
+        user_id: Owning user (None in legacy anonymous mode)
 
     Returns:
-        Updated Task instance or None
+        Updated Task instance or None (not found or not owned)
     """
-    task = db.query(Task).filter(Task.id == task_id).first()
+    task = db.query(Task).filter(Task.id == task_id, owned_filter(user_id)).first()
     if not task:
         return None
 
     # Capture pre-update status to distinguish completed from updated events
     previous_status = task.status
 
-    # Prevent creating subtasks of subtasks
+    # Prevent creating subtasks of subtasks, and cross-user parenting
     if update_data.parent_task_id:
         parent_task = (
-            db.query(Task).filter(Task.id == update_data.parent_task_id).first()
+            db.query(Task)
+            .filter(Task.id == update_data.parent_task_id, owned_filter(user_id))
+            .first()
         )
-        if parent_task and parent_task.parent_task_id:
+        if not parent_task:
+            raise ValueError(
+                f"Parent task with id {update_data.parent_task_id} not found"
+            )
+        if parent_task.parent_task_id:
             raise ValueError("Subtasks cannot have subtasks (max nesting level is 1)")
+
+    # The outcome must exist and belong to the same user
+    if update_data.outcome_id and not _owned_outcome(
+        db, update_data.outcome_id, user_id
+    ):
+        raise ValueError(f"Outcome with id {update_data.outcome_id} not found")
 
     # Update fields
     if update_data.name is not None:
@@ -444,6 +500,7 @@ def update_task(
         event_type,
         get_task_detail_response(db, task).model_dump(mode="json"),
         task_id=task.id,
+        user_id=task.user_id,
     )
 
     if parent_changed:
@@ -453,23 +510,25 @@ def update_task(
             "task.updated",
             get_task_detail_response(db, parent_changed).model_dump(mode="json"),
             task_id=parent_changed.id,
+            user_id=parent_changed.user_id,
         )
 
     return task
 
 
-def delete_task(db: Session, task_id: str) -> bool:
+def delete_task(db: Session, task_id: str, user_id: Optional[str] = None) -> bool:
     """
-    Delete a task and its subtasks.
+    Delete a task and its subtasks, scoped to the owning user.
 
     Args:
         db: Database session
         task_id: Task ID
+        user_id: Owning user (None in legacy anonymous mode)
 
     Returns:
         True if deleted, False if not found
     """
-    task = db.query(Task).filter(Task.id == task_id).first()
+    task = db.query(Task).filter(Task.id == task_id, owned_filter(user_id)).first()
     if not task:
         return False
 
@@ -480,15 +539,21 @@ def delete_task(db: Session, task_id: str) -> bool:
     db.delete(task)
     db.commit()
 
-    dispatch_event(db, "task.deleted", task_snapshot, task_id=task_id)
+    dispatch_event(
+        db, "task.deleted", task_snapshot, task_id=task_id, user_id=task.user_id
+    )
     return True
 
 
 def complete_task(
-    db: Session, task_id: str, requester_source: Optional[str] = None
+    db: Session,
+    task_id: str,
+    requester_source: Optional[str] = None,
+    user_id: Optional[str] = None,
 ) -> Optional[Task]:
     """
-    Mark a task as done. If it's recurring, spawn the next occurrence.
+    Mark a task as done, scoped to the owning user. If it's recurring,
+    spawn the next occurrence (which inherits the owner).
 
     Args:
         db: Database session
@@ -496,11 +561,12 @@ def complete_task(
         requester_source: Value of the request's source header, if any.
             Identifies integration-initiated completions (DUC reconcile),
             which do not trigger Semaphore deployments.
+        user_id: Owning user (None in legacy anonymous mode)
 
     Returns:
         The original task (now marked as done)
     """
-    task = db.query(Task).filter(Task.id == task_id).first()
+    task = db.query(Task).filter(Task.id == task_id, owned_filter(user_id)).first()
     if not task:
         return None
 
@@ -537,6 +603,7 @@ def complete_task(
             "task.completed",
             get_task_detail_response(db, task).model_dump(mode="json"),
             task_id=task.id,
+            user_id=task.user_id,
         )
 
         if parent_changed:
@@ -546,6 +613,7 @@ def complete_task(
                 "task.updated",
                 get_task_detail_response(db, parent_changed).model_dump(mode="json"),
                 task_id=parent_changed.id,
+                user_id=parent_changed.user_id,
             )
 
         # The next occurrence of a recurring task is a new task in the system
@@ -556,6 +624,7 @@ def complete_task(
                 "task.created",
                 get_task_detail_response(db, spawned_task).model_dump(mode="json"),
                 task_id=spawned_task.id,
+                user_id=spawned_task.user_id,
             )
 
     return task
@@ -585,7 +654,8 @@ def clone_task_for_recurrence(db: Session, original_task: Task) -> Optional[Task
 
     now = datetime.now(timezone.utc)
 
-    # Create new task with same properties except status, id, and dates
+    # Create new task with same properties except status, id, and dates;
+    # ownership follows the original task
     new_task = Task(
         name=original_task.name,
         description=original_task.description,
@@ -596,6 +666,7 @@ def clone_task_for_recurrence(db: Session, original_task: Task) -> Optional[Task
         outcome_id=original_task.outcome_id,
         recurrence=original_task.recurrence,  # Keep recurrence rule
         source=original_task.source,
+        user_id=original_task.user_id,
         created_at=now,
         updated_at=now,
     )
@@ -615,13 +686,17 @@ def clone_task_for_recurrence(db: Session, original_task: Task) -> Optional[Task
     return new_task
 
 
-def get_changed_tasks(db: Session, since: datetime) -> List[Task]:
+def get_changed_tasks(
+    db: Session, since: datetime, user_id: Optional[str] = None
+) -> List[Task]:
     """
-    Get tasks changed since a specific timestamp.
+    Get tasks changed since a specific timestamp, scoped to the owning
+    user.
 
     Args:
         db: Database session
         since: Timestamp to filter from
+        user_id: Owning user (None in legacy anonymous mode)
 
     Returns:
         List of tasks changed since the timestamp
@@ -630,7 +705,10 @@ def get_changed_tasks(db: Session, since: datetime) -> List[Task]:
         since = since.replace(tzinfo=timezone.utc)
 
     return (
-        db.query(Task).filter(Task.updated_at > since).order_by(Task.updated_at).all()
+        db.query(Task)
+        .filter(Task.updated_at > since, owned_filter(user_id))
+        .order_by(Task.updated_at)
+        .all()
     )
 
 

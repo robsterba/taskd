@@ -59,6 +59,11 @@ class PlanValidationError(ValueError):
     """A plan failed parsing or validation. The message is user-facing."""
 
 
+def _outcome_owner_filter(user_id: Optional[str]):
+    """Outcome ownership criterion (NULL owner = legacy anonymous mode)."""
+    return Outcome.user_id.is_(None) if user_id is None else Outcome.user_id == user_id
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -327,8 +332,12 @@ def import_plan(
     plan_text: str,
     dry_run: bool = False,
     import_date: Optional[date] = None,
+    user_id: Optional[str] = None,
 ) -> object:
     """Import a plan document. Returns ImportPreview (dry run) or ImportResult.
+
+    The outcome and all its tasks are owned by the importing user. A
+    user's outcome names are unique; different users may reuse a name.
 
     Raises PlanValidationError for unparsable/invalid plans and
     duplicate outcome names.
@@ -341,9 +350,14 @@ def import_plan(
         return _preview_from_specs(plan, plan_start, specs, warnings)
 
     # Importing the same plan twice would duplicate every task; reject on
-    # the outcome name (case-insensitive)
+    # the outcome name (case-insensitive) within the user's own outcomes
     existing = (
-        db.query(Outcome).filter(func.lower(Outcome.name) == plan.name.lower()).first()
+        db.query(Outcome)
+        .filter(
+            func.lower(Outcome.name) == plan.name.lower(),
+            _outcome_owner_filter(user_id),
+        )
+        .first()
     )
     if existing:
         raise PlanValidationError(
@@ -369,6 +383,7 @@ def import_plan(
         name=plan.name,
         description=plan.description,
         status="active",
+        user_id=user_id,
         start_date=_start_of_day(plan_start),
         target_date=_end_of_day(target) if target else None,
         success_criteria=list(plan.success_criteria),
@@ -403,6 +418,7 @@ def import_plan(
                     db,
                     task_data,
                     source=TASK_SOURCE_OUTCOME,
+                    user_id=user_id,
                     _emit_event=False,
                     _commit=False,
                 )
@@ -420,6 +436,7 @@ def import_plan(
             "task.created",
             get_task_detail_response(db, task).model_dump(mode="json"),
             task_id=task.id,
+            user_id=user_id,
         )
 
     counts = ImportCounts(
@@ -556,8 +573,8 @@ def outcome_response(db: Session, outcome: Outcome) -> OutcomeResponse:
 _STATUS_ORDER = {"active": 0, "paused": 1, "achieved": 2, "abandoned": 3}
 
 
-def list_outcomes(db: Session) -> List[OutcomeResponse]:
-    outcomes = db.query(Outcome).all()
+def list_outcomes(db: Session, user_id: Optional[str] = None) -> List[OutcomeResponse]:
+    outcomes = db.query(Outcome).filter(_outcome_owner_filter(user_id)).all()
     responses = [outcome_response(db, o) for o in outcomes]
     responses.sort(
         key=lambda r: (
@@ -569,8 +586,14 @@ def list_outcomes(db: Session) -> List[OutcomeResponse]:
     return responses
 
 
-def get_outcome_detail(db: Session, outcome_id: str) -> Optional[OutcomeDetailResponse]:
-    outcome = db.query(Outcome).filter(Outcome.id == outcome_id).first()
+def get_outcome_detail(
+    db: Session, outcome_id: str, user_id: Optional[str] = None
+) -> Optional[OutcomeDetailResponse]:
+    outcome = (
+        db.query(Outcome)
+        .filter(Outcome.id == outcome_id, _outcome_owner_filter(user_id))
+        .first()
+    )
     if not outcome:
         return None
 
@@ -595,9 +618,16 @@ def get_outcome_detail(db: Session, outcome_id: str) -> Optional[OutcomeDetailRe
 
 
 def update_outcome(
-    db: Session, outcome_id: str, update_data: OutcomeUpdate
+    db: Session,
+    outcome_id: str,
+    update_data: OutcomeUpdate,
+    user_id: Optional[str] = None,
 ) -> Optional[Outcome]:
-    outcome = db.query(Outcome).filter(Outcome.id == outcome_id).first()
+    outcome = (
+        db.query(Outcome)
+        .filter(Outcome.id == outcome_id, _outcome_owner_filter(user_id))
+        .first()
+    )
     if not outcome:
         return None
     if update_data.name is not None:
@@ -618,15 +648,22 @@ def update_outcome(
     return outcome
 
 
-def delete_outcome(db: Session, outcome_id: str) -> bool:
-    """Delete an outcome. Its tasks stay, unlinked, tags intact."""
-    outcome = db.query(Outcome).filter(Outcome.id == outcome_id).first()
+def delete_outcome(db: Session, outcome_id: str, user_id: Optional[str] = None) -> bool:
+    """Delete an outcome owned by the user. Its tasks stay, unlinked."""
+    outcome = (
+        db.query(Outcome)
+        .filter(Outcome.id == outcome_id, _outcome_owner_filter(user_id))
+        .first()
+    )
     if not outcome:
         return False
     # Unlink first: on databases where the FK is enforced, deleting the
     # row would otherwise null it anyway; doing it explicitly also
     # covers databases migrated before the FK existed
-    db.query(Task).filter(Task.outcome_id == outcome_id).update({"outcome_id": None})
+    db.query(Task).filter(
+        Task.outcome_id == outcome_id,
+        Task.user_id.is_(None) if user_id is None else Task.user_id == user_id,
+    ).update({"outcome_id": None})
     db.delete(outcome)
     db.commit()
     return True

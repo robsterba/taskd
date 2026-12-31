@@ -1,9 +1,15 @@
-"""Webhook registration and management endpoints."""
+"""Webhook registration and management endpoints.
+
+Webhooks are an instance-wide integration surface: only admins can
+register or manage them, and each webhook only receives events for
+tasks owned by the user who registered it.
+"""
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..auth import CurrentUser, require_admin
 from ..models import Webhook, WebhookDelivery
 from ..schemas import (
     WebhookCreate,
@@ -27,8 +33,10 @@ def _get_webhook_or_404(db: Session, webhook_id: str) -> Webhook:
 
 
 @router.get("", response_model=WebhookListResponse)
-def list_webhooks_endpoint(db: Session = Depends(get_db)):
-    """List all registered webhooks."""
+def list_webhooks_endpoint(
+    db: Session = Depends(get_db), admin: CurrentUser = Depends(require_admin)
+):
+    """List all registered webhooks (admin only)."""
     webhooks = db.query(Webhook).order_by(Webhook.created_at).all()
     return WebhookListResponse(
         webhooks=[WebhookResponse.model_validate(w) for w in webhooks]
@@ -36,13 +44,20 @@ def list_webhooks_endpoint(db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=WebhookResponse, status_code=201)
-def create_webhook_endpoint(webhook_data: WebhookCreate, db: Session = Depends(get_db)):
-    """Register a new webhook. A secret is generated if not provided."""
+def create_webhook_endpoint(
+    webhook_data: WebhookCreate,
+    db: Session = Depends(get_db),
+    admin: CurrentUser = Depends(require_admin),
+):
+    """Register a new webhook (admin only). A secret is generated if not
+    provided. The webhook only receives events for the registering
+    admin's tasks."""
     webhook = Webhook(
         url=webhook_data.url,
         events=webhook_data.events,
         secret=webhook_data.secret or generate_secret(),
         active=webhook_data.active,
+        user_id=admin.id,
     )
     db.add(webhook)
     db.commit()
@@ -51,16 +66,23 @@ def create_webhook_endpoint(webhook_data: WebhookCreate, db: Session = Depends(g
 
 
 @router.get("/{webhook_id}", response_model=WebhookResponse)
-def get_webhook_endpoint(webhook_id: str, db: Session = Depends(get_db)):
-    """Get a single webhook."""
+def get_webhook_endpoint(
+    webhook_id: str,
+    db: Session = Depends(get_db),
+    admin: CurrentUser = Depends(require_admin),
+):
+    """Get a single webhook (admin only)."""
     return WebhookResponse.model_validate(_get_webhook_or_404(db, webhook_id))
 
 
 @router.patch("/{webhook_id}", response_model=WebhookResponse)
 def update_webhook_endpoint(
-    webhook_id: str, update_data: WebhookUpdate, db: Session = Depends(get_db)
+    webhook_id: str,
+    update_data: WebhookUpdate,
+    db: Session = Depends(get_db),
+    admin: CurrentUser = Depends(require_admin),
 ):
-    """Update a webhook registration."""
+    """Update a webhook registration (admin only)."""
     webhook = _get_webhook_or_404(db, webhook_id)
 
     if update_data.url is not None:
@@ -78,8 +100,12 @@ def update_webhook_endpoint(
 
 
 @router.delete("/{webhook_id}", status_code=204)
-def delete_webhook_endpoint(webhook_id: str, db: Session = Depends(get_db)):
-    """Delete a webhook and its delivery log."""
+def delete_webhook_endpoint(
+    webhook_id: str,
+    db: Session = Depends(get_db),
+    admin: CurrentUser = Depends(require_admin),
+):
+    """Delete a webhook and its delivery log (admin only)."""
     webhook = _get_webhook_or_404(db, webhook_id)
     db.delete(webhook)
     db.commit()
@@ -87,17 +113,24 @@ def delete_webhook_endpoint(webhook_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/{webhook_id}/test")
-def test_webhook_endpoint(webhook_id: str, db: Session = Depends(get_db)):
-    """Send a webhook.test event to the registered URL (single attempt)."""
+def test_webhook_endpoint(
+    webhook_id: str,
+    db: Session = Depends(get_db),
+    admin: CurrentUser = Depends(require_admin),
+):
+    """Send a webhook.test event to the registered URL (admin only)."""
     webhook = _get_webhook_or_404(db, webhook_id)
     return send_test_ping(db, webhook)
 
 
 @router.get("/{webhook_id}/deliveries")
 def list_deliveries_endpoint(
-    webhook_id: str, db: Session = Depends(get_db), limit: int = 20
+    webhook_id: str,
+    db: Session = Depends(get_db),
+    limit: int = 20,
+    admin: CurrentUser = Depends(require_admin),
 ):
-    """List recent deliveries for a webhook, newest first."""
+    """List recent deliveries for a webhook, newest first (admin only)."""
     _get_webhook_or_404(db, webhook_id)
     deliveries = (
         db.query(WebhookDelivery)

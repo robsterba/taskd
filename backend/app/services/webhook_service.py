@@ -46,13 +46,28 @@ def sign_payload(secret: str, body: bytes) -> str:
 
 
 def dispatch_event(
-    db: Session, event_type: str, task_payload: dict, task_id: Optional[str] = None
+    db: Session,
+    event_type: str,
+    task_payload: dict,
+    task_id: Optional[str] = None,
+    user_id: Optional[str] = None,
 ) -> None:
-    """Queue deliveries of an event to all active webhooks subscribed to it.
+    """Queue deliveries of an event to active webhooks subscribed to it.
 
     Called after the database commit so payloads reflect durable state.
+    Webhooks only receive events for tasks owned by the user who
+    registered them (NULL owner matches the legacy anonymous mode).
     """
-    webhooks = db.query(Webhook).filter(Webhook.active.is_(True)).all()
+    webhooks = (
+        db.query(Webhook)
+        .filter(
+            Webhook.active.is_(True),
+            Webhook.user_id.is_(None)
+            if user_id is None
+            else Webhook.user_id == user_id,
+        )
+        .all()
+    )
     matching = [w for w in webhooks if event_type in (w.events or [])]
     if not matching:
         return

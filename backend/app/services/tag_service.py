@@ -6,8 +6,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from ..models import Tag, TaskTag
+from ..models import Tag, Task, TaskTag
 from ..schemas import TagUpdate, TagResponse
+
+
+def _task_owner_filter(user_id: Optional[str]):
+    """Task ownership criterion (NULL owner = legacy anonymous mode)."""
+    return Task.user_id.is_(None) if user_id is None else Task.user_id == user_id
 
 
 def normalize_tag_name(name: str) -> str:
@@ -71,16 +76,25 @@ def get_tag_by_id(db: Session, tag_id: str) -> Optional[Tag]:
     return db.query(Tag).filter(Tag.id == tag_id).first()
 
 
-def get_all_tags(db: Session) -> List[TagResponse]:
-    """Get all tags with task counts."""
+def get_all_tags(db: Session, user_id: Optional[str] = None) -> List[TagResponse]:
+    """Get all tags with task counts for the owning user.
+
+    Tags are a shared namespace; the counts only include the requesting
+    user's tasks.
+    """
     # Query tags with their task counts
     tags = db.query(Tag).all()
 
     # Build response with task counts
     results = []
     for tag in tags:
-        # Count tasks for this tag
-        task_count = db.query(TaskTag).filter(TaskTag.tag_id == tag.id).count()
+        # Count the user's tasks carrying this tag
+        task_count = (
+            db.query(TaskTag)
+            .join(Task, Task.id == TaskTag.task_id)
+            .filter(TaskTag.tag_id == tag.id, _task_owner_filter(user_id))
+            .count()
+        )
         results.append(
             TagResponse(
                 id=tag.id,
@@ -95,14 +109,17 @@ def get_all_tags(db: Session) -> List[TagResponse]:
     return results
 
 
-def update_tag(db: Session, name: str, update_data: TagUpdate) -> Optional[TagResponse]:
+def update_tag(
+    db: Session, name: str, update_data: TagUpdate, user_id: Optional[str] = None
+) -> Optional[TagResponse]:
     """
-    Update a tag by name.
+    Update a tag by name (admin only, enforced by the router).
 
     Args:
         db: Database session
         name: Current tag name
         update_data: Update data
+        user_id: Requesting user, for the task count in the response
 
     Returns:
         Updated tag response, or None if not found
@@ -131,7 +148,12 @@ def update_tag(db: Session, name: str, update_data: TagUpdate) -> Optional[TagRe
     db.refresh(tag)
 
     # Return response with updated task count
-    task_count = db.query(TaskTag).filter(TaskTag.tag_id == tag.id).count()
+    task_count = (
+        db.query(TaskTag)
+        .join(Task, Task.id == TaskTag.task_id)
+        .filter(TaskTag.tag_id == tag.id, _task_owner_filter(user_id))
+        .count()
+    )
     return TagResponse(
         id=tag.id,
         name=tag.name,
@@ -157,8 +179,10 @@ def delete_tag(db: Session, name: str) -> bool:
     if not tag:
         return False
 
-    # Delete all associations first
-    db.query(TaskTag).filter(TaskTag.tag_id == tag.id).delete()
+    # Clear the association rows through the loaded relationship: the
+    # ORM then emits the task_tag DELETEs itself, avoiding a stale
+    # double-delete when the collection was already eager-loaded
+    tag.tasks.clear()
 
     # Delete the tag
     db.delete(tag)

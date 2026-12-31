@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..auth import CurrentUser, get_current_user
 from ..outcome_template import OUTCOME_TEMPLATE
 from ..schemas import (
     ImportPreview,
@@ -50,6 +51,7 @@ async def import_plan_endpoint(
         description="Validate and preview the plan without creating anything",
     ),
     db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """Import an outcome plan.
 
@@ -61,7 +63,7 @@ async def import_plan_endpoint(
     body = await request.body()
     plan_text = body.decode("utf-8", errors="replace")
     try:
-        result = import_plan(db, plan_text, dry_run=dry_run)
+        result = import_plan(db, plan_text, dry_run=dry_run, user_id=current_user.id)
     except PlanValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -72,15 +74,21 @@ async def import_plan_endpoint(
 
 
 @router.get("/outcomes", response_model=OutcomeListResponse)
-def list_outcomes_endpoint(db: Session = Depends(get_db)):
+def list_outcomes_endpoint(
+    db: Session = Depends(get_db), current_user: CurrentUser = Depends(get_current_user)
+):
     """List outcomes with progress summaries."""
-    return OutcomeListResponse(outcomes=list_outcomes(db))
+    return OutcomeListResponse(outcomes=list_outcomes(db, current_user.id))
 
 
 @router.get("/outcomes/{outcome_id}", response_model=OutcomeDetailResponse)
-def get_outcome_endpoint(outcome_id: str, db: Session = Depends(get_db)):
+def get_outcome_endpoint(
+    outcome_id: str,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
     """Get one outcome with its habits, milestones, and tasks."""
-    detail = get_outcome_detail(db, outcome_id)
+    detail = get_outcome_detail(db, outcome_id, user_id=current_user.id)
     if not detail:
         raise HTTPException(
             status_code=404, detail=f"Outcome with id {outcome_id} not found"
@@ -93,9 +101,10 @@ def update_outcome_endpoint(
     outcome_id: str,
     update_data: OutcomeUpdate,
     db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """Update an outcome (name, status, dates, success criteria)."""
-    outcome = update_outcome(db, outcome_id, update_data)
+    outcome = update_outcome(db, outcome_id, update_data, user_id=current_user.id)
     if not outcome:
         raise HTTPException(
             status_code=404, detail=f"Outcome with id {outcome_id} not found"
@@ -104,9 +113,13 @@ def update_outcome_endpoint(
 
 
 @router.delete("/outcomes/{outcome_id}", status_code=204)
-def delete_outcome_endpoint(outcome_id: str, db: Session = Depends(get_db)):
+def delete_outcome_endpoint(
+    outcome_id: str,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
     """Delete an outcome. Its tasks stay in the list, unlinked."""
-    if not delete_outcome(db, outcome_id):
+    if not delete_outcome(db, outcome_id, user_id=current_user.id):
         raise HTTPException(
             status_code=404, detail=f"Outcome with id {outcome_id} not found"
         )

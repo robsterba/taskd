@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..auth import CurrentUser, get_current_user
 from ..schemas import (
     TaskCreate,
     TaskUpdate,
@@ -90,6 +91,7 @@ def list_tasks_endpoint(
     ),
     limit: int = Query(100, ge=1, le=500, description="Max results per page"),
     offset: int = Query(0, ge=0, description="Page offset"),
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """List tasks with filtering and pagination."""
     tasks, total = list_tasks(
@@ -106,6 +108,7 @@ def list_tasks_endpoint(
         sort=sort,
         limit=limit,
         offset=offset,
+        user_id=current_user.id,
     )
 
     # Convert tasks to response format (extract tag names)
@@ -140,13 +143,16 @@ def create_task_endpoint(
     task_data: TaskCreate,
     db: Session = Depends(get_db),
     source: Optional[str] = Header(None, description="Source of task creation"),
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """Create a new task."""
     # Use source from header if provided, otherwise from body, otherwise default to "api"
     effective_source = source or task_data.source or "api"
 
     try:
-        task = create_task(db, task_data, source=effective_source)
+        task = create_task(
+            db, task_data, source=effective_source, user_id=current_user.id
+        )
         return TaskResponse(
             id=task.id,
             name=task.name,
@@ -169,21 +175,24 @@ def create_task_endpoint(
 # GET /tasks/changed and /tasks/sources must come before GET /tasks/{task_id}
 # for proper routing
 @router.get("/tasks/sources", response_model=TaskSourcesResponse)
-def get_task_sources_endpoint(db: Session = Depends(get_db)):
+def get_task_sources_endpoint(
+    db: Session = Depends(get_db), current_user: CurrentUser = Depends(get_current_user)
+):
     """Distinct task creation sources, for GUI integration view discovery."""
-    return TaskSourcesResponse(sources=get_task_sources(db))
+    return TaskSourcesResponse(sources=get_task_sources(db, current_user.id))
 
 
 @router.get("/tasks/changed", response_model=TaskChangeResponse)
 def get_changed_tasks_endpoint(
     since: datetime = Query(..., description="ISO datetime to filter from"),
     db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """Get tasks changed since a specific timestamp."""
     if not since.tzinfo:
         since = since.replace(tzinfo=timezone.utc)
 
-    tasks = get_changed_tasks(db, since)
+    tasks = get_changed_tasks(db, since, user_id=current_user.id)
 
     # Convert tasks to response format (extract tag names)
     task_responses = []
@@ -211,9 +220,13 @@ def get_changed_tasks_endpoint(
 
 
 @router.get("/tasks/{task_id}", response_model=TaskDetailResponse)
-def get_task_endpoint(task_id: str, db: Session = Depends(get_db)):
+def get_task_endpoint(
+    task_id: str,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
     """Get a single task with subtasks and tags."""
-    task = get_task(db, task_id, include_subtasks=True)
+    task = get_task(db, task_id, user_id=current_user.id, include_subtasks=True)
     if not task:
         raise HTTPException(status_code=404, detail=f"Task with id {task_id} not found")
 
@@ -229,12 +242,21 @@ def update_task_endpoint(
     source: Optional[str] = Header(
         None, description="Source of the request; integrations identify themselves"
     ),
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """Partially update a task."""
     try:
-        task = update_task(db, task_id, update_data, requester_source=source)
+        task = update_task(
+            db,
+            task_id,
+            update_data,
+            requester_source=source,
+            user_id=current_user.id,
+        )
     except SemaphoreTriggerError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     if not task:
         raise HTTPException(status_code=404, detail=f"Task with id {task_id} not found")
 
@@ -255,10 +277,13 @@ def complete_task_endpoint(
     source: Optional[str] = Header(
         None, description="Source of the request; integrations identify themselves"
     ),
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """Mark a task as done. If recurring, spawns next occurrence."""
     try:
-        task = complete_task(db, task_id, requester_source=source)
+        task = complete_task(
+            db, task_id, requester_source=source, user_id=current_user.id
+        )
     except SemaphoreTriggerError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     if not task:
@@ -291,8 +316,12 @@ def complete_task_endpoint(
 
 
 @router.delete("/tasks/{task_id}", status_code=204)
-def delete_task_endpoint(task_id: str, db: Session = Depends(get_db)):
+def delete_task_endpoint(
+    task_id: str,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
     """Delete a task and its subtasks."""
-    if not delete_task(db, task_id):
+    if not delete_task(db, task_id, user_id=current_user.id):
         raise HTTPException(status_code=404, detail=f"Task with id {task_id} not found")
     return None
