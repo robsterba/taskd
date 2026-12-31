@@ -73,6 +73,16 @@ A lightweight, self-hosted task management application with REST API and web GUI
 
 ## GUI Features
 
+### Due-Horizon Chips
+
+The main task list has a chip row under the quick-add: **All · Today · This week · Later**, each with a live count, so what's due today versus later is visible at a glance. Clicking a chip filters the list to that horizon.
+
+- **Today** — overdue tasks, tasks due today, and tasks without a due date (undated work is always actionable, so it never drops off your doing list)
+- **This week** — tasks due within the next 7 days
+- **Later** — everything due beyond that
+
+Buckets are disjoint and computed in your browser's timezone. Counts respect the active status, tag, and search filters; the selected horizon persists across sessions, and Clear Filters resets it to All.
+
 ### Outcome Plans
 
 An outcome is a targeted result you want to reach — "become fluent in Spanish this year", "ship a side project by June" — pursued through a structured plan of recurring habits, milestones, and one-off tasks. The plan itself is authored outside taskd (typically with an AI assistant's help); taskd provides the format, imports the plan, and turns it into trackable tasks.
@@ -92,7 +102,7 @@ How the plan maps onto tasks:
 
 Plans resolve dates against their `start_date`: absolute (`2027-03-31`) or relative (`{months: 3}`, `{weeks: 6}`, `{days: 7}`), so a plan is reusable whenever you import it. Importing a plan twice is rejected — outcome names are unique.
 
-The Outcomes page shows each outcome as a card with a progress bar (completed vs. total plan items), target date, and status (active / paused / achieved / abandoned). The outcome detail view groups habits by cadence with per-habit completion counts (e.g. `×34`), lists milestones and tasks with due dates, and renders the plan description, success criteria, and resource stack.
+The Outcomes page shows each outcome as a card with a progress bar (completed vs. total plan items), target date, and status (active / paused / achieved / abandoned). The outcome detail view groups habits by cadence with per-habit completion counts (e.g. `×34`), lists milestones with due dates, and renders the success criteria and resource stack. The plan description — the reference material — is collapsed by default behind a clickable header so the actionable sections sit at the top, and the Tasks section shows only current work: overdue, undated, or due within the next 7 days, with year-out plan items behind a "Show N later tasks" toggle.
 
 ### Theme Toggle
 
