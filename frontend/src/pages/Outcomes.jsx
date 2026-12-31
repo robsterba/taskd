@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { apiFetch } from '../utils/api'
+import { copyTextToClipboard } from '../utils/clipboard'
 import { formatDueDate } from '../utils/format'
 import './Outcomes.css'
 
@@ -154,10 +155,10 @@ function Outcomes({ onViewOutcome, showToast, onTasksChanged }) {
 
   const handleCopyPrompt = async () => {
     if (!templateText) return
-    try {
-      await navigator.clipboard.writeText(buildAiPrompt(templateText))
+    const ok = await copyTextToClipboard(buildAiPrompt(templateText))
+    if (ok) {
       showToast('AI prompt copied - paste it into your chatbot with your goal')
-    } catch (err) {
+    } else {
       setError('Could not copy to clipboard')
     }
   }

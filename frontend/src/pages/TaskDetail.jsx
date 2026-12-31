@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import { tagChipStyle } from '../utils/tagColors'
 import { apiFetch } from '../utils/api'
+import { copyTextToClipboard } from '../utils/clipboard'
 
 const priorityClass = (priority) => {
   const map = {
@@ -145,12 +146,12 @@ function TaskDetail({
   }, [task?.outcome_id, API_BASE])
 
   const handleCopy = useCallback(async (key, value) => {
-    try {
-      await navigator.clipboard.writeText(value)
+    const ok = await copyTextToClipboard(value)
+    if (ok) {
       setCopiedKey(key)
       setTimeout(() => setCopiedKey(null), 1500)
-    } catch (err) {
-      console.error('Failed to copy to clipboard:', err)
+    } else {
+      console.error('Failed to copy to clipboard')
     }
   }, [])
 
