@@ -87,6 +87,55 @@
   margin: 0 0 8px;
 }
 
+/* Collapsible section header (the plan description) */
+.od-collapsible {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+.od-collapsible:hover {
+  color: var(--accent);
+}
+.od-chevron {
+  display: inline-flex;
+  transition: transform 0.15s ease;
+}
+.od-chevron.collapsed {
+  transform: rotate(-90deg);
+}
+
+/* Count note beside a section title */
+.od-count-note {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  margin-left: 8px;
+}
+
+/* Toggle for plan items beyond the current week */
+.od-later-toggle {
+  margin-top: 8px;
+  width: 100%;
+  font-size: 0.85rem;
+  color: var(--accent);
+  background: transparent;
+  border: 1px dashed var(--accent-border);
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.od-later-toggle:hover {
+  background: var(--bg-surface-alt);
+}
+
+.od-rows-empty {
+  padding: 8px 10px;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
 .od-criteria {
   margin: 0;
   padding-left: 20px;

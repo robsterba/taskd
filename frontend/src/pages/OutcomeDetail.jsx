@@ -33,6 +33,12 @@ function OutcomeDetail({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  // The plan description is reference material; collapse it by
+  // default so the actionable sections sit above the fold
+  const [planCollapsed, setPlanCollapsed] = useState(true)
+  // The Tasks section defaults to what is actionable now; later plan
+  // items hide behind a toggle
+  const [showLaterTasks, setShowLaterTasks] = useState(false)
 
   const fetchDetail = useCallback(async () => {
     try {
@@ -143,6 +149,16 @@ function OutcomeDetail({
     habits: detail.habits.filter(h => h.cadence === cadence)
   })).filter(g => g.habits.length > 0)
 
+  // "Current" tasks: overdue, undated, or due within the next 7 days.
+  // Everything later is plan inventory, not today's work.
+  const weekEnd = new Date()
+  weekEnd.setDate(weekEnd.getDate() + 7)
+  weekEnd.setHours(23, 59, 59, 999)
+  const isCurrentTask = (task) =>
+    !task.due_date || new Date(task.due_date) <= weekEnd
+  const currentTasks = detail.tasks.filter(isCurrentTask)
+  const laterTasks = detail.tasks.filter(t => !isCurrentTask(t))
+
   const renderTaskRow = (task, kind) => (
     <div
       key={task.id}
@@ -248,10 +264,26 @@ function OutcomeDetail({
 
       {detail.description && (
         <div className="od-section">
-          <h2>Plan</h2>
-          <div className="task-description markdown od-description">
-            <ReactMarkdown>{detail.description}</ReactMarkdown>
-          </div>
+          <h2
+            className="od-collapsible"
+            onClick={() => setPlanCollapsed(v => !v)}
+            title={planCollapsed ? 'Show the plan' : 'Hide the plan'}
+          >
+            <span
+              className={`od-chevron ${planCollapsed ? 'collapsed' : ''}`}
+              aria-hidden="true"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </span>
+            Plan
+          </h2>
+          {!planCollapsed && (
+            <div className="task-description markdown od-description">
+              <ReactMarkdown>{detail.description}</ReactMarkdown>
+            </div>
+          )}
         </div>
       )}
 
@@ -275,10 +307,29 @@ function OutcomeDetail({
 
       {detail.tasks.length > 0 && (
         <div className="od-section">
-          <h2>Tasks</h2>
+          <h2>
+            Tasks
+            <span className="od-count-note">
+              {currentTasks.length} now
+              {laterTasks.length > 0 && ` · ${laterTasks.length} later`}
+            </span>
+          </h2>
           <div className="od-rows">
-            {detail.tasks.map(t => renderTaskRow(t, 'task'))}
+            {(showLaterTasks ? detail.tasks : currentTasks).map(t => renderTaskRow(t, 'task'))}
+            {!showLaterTasks && currentTasks.length === 0 && (
+              <div className="od-rows-empty">Nothing due in the next 7 days</div>
+            )}
           </div>
+          {laterTasks.length > 0 && (
+            <button
+              className="od-later-toggle"
+              onClick={() => setShowLaterTasks(v => !v)}
+            >
+              {showLaterTasks
+                ? 'Hide later tasks'
+                : `Show ${laterTasks.length} later task${laterTasks.length === 1 ? '' : 's'}`}
+            </button>
+          )}
         </div>
       )}
 
