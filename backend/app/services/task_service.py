@@ -34,6 +34,7 @@ def create_task(
     task_data: TaskCreate,
     source: Optional[str] = None,
     _emit_event: bool = True,
+    _commit: bool = True,
 ) -> Task:
     """
     Create a new task.
@@ -44,6 +45,9 @@ def create_task(
         source: Source of task creation (defaults to 'api')
         _emit_event: Emit a task.created webhook event (False for internally
             spawned subtasks so the parent event carries the full subtree)
+        _commit: Commit the task. Bulk creators (plan import) pass False
+            and commit once after the whole batch, keeping the import
+            atomic
 
     Returns:
         The created Task instance
@@ -92,16 +96,22 @@ def create_task(
     task = Task(**task_dict)
 
     db.add(task)
-    db.commit()
-    db.refresh(task)
+    if _commit:
+        db.commit()
+        db.refresh(task)
+    else:
+        # The Python-side id default is applied at flush; the tag
+        # associations below need it
+        db.flush()
 
     # Associate tags with the task
     for tag in tags:
         association = TaskTag(task_id=task.id, tag_id=tag.id)
         db.add(association)
 
-    db.commit()
-    db.refresh(task)
+    if _commit:
+        db.commit()
+        db.refresh(task)
 
     # Create subtasks if provided
     if hasattr(task_data, "subtasks") and task_data.subtasks:
@@ -388,6 +398,8 @@ def update_task(
         )
     if update_data.source is not None:
         task.source = update_data.source
+    if update_data.outcome_id is not None:
+        task.outcome_id = update_data.outcome_id
 
     # Update tags
     if update_data.tags is not None:
@@ -508,11 +520,14 @@ def complete_task(
             if parent_changed:
                 parent_changed.updated_at = datetime.now(timezone.utc)
 
-        # Spawn next occurrence if recurring
+        # Spawn next occurrence if recurring (None when the recurrence
+        # chain has ended: its rule has an 'until' bound that the next
+        # occurrence would fall past)
         spawned_task = None
         if should_spawn_next_occurrence(task):
             spawned_task = clone_task_for_recurrence(db, task)
-            db.add(spawned_task)
+            if spawned_task is not None:
+                db.add(spawned_task)
 
         db.commit()
         db.refresh(task)
@@ -546,23 +561,27 @@ def complete_task(
     return task
 
 
-def clone_task_for_recurrence(db: Session, original_task: Task) -> Task:
+def clone_task_for_recurrence(db: Session, original_task: Task) -> Optional[Task]:
     """
     Create a new task as the next occurrence of a recurring task.
+
+    The next due date is anchored to the completed occurrence's due
+    date and rolled forward past missed intervals (see
+    utils/recurrence.compute_next_due_date).
 
     Args:
         db: Database session
         original_task: The original recurring task
 
     Returns:
-        The new task instance
+        The new task instance, or None when the recurrence chain has
+        ended (the rule's 'until' bound is past)
     """
-    # Compute new due date
-    new_due_date = None
-    if original_task.due_date and original_task.recurrence:
-        new_due_date = compute_next_due_date(
-            original_task.due_date, original_task.recurrence
-        )
+    new_due_date = compute_next_due_date(
+        original_task.due_date, original_task.recurrence
+    )
+    if new_due_date is None:
+        return None
 
     now = datetime.now(timezone.utc)
 
@@ -574,6 +593,7 @@ def clone_task_for_recurrence(db: Session, original_task: Task) -> Task:
         priority=original_task.priority,
         due_date=new_due_date,
         parent_task_id=original_task.parent_task_id,
+        outcome_id=original_task.outcome_id,
         recurrence=original_task.recurrence,  # Keep recurrence rule
         source=original_task.source,
         created_at=now,
@@ -643,6 +663,7 @@ def get_task_detail_response(db: Session, task: Task) -> TaskDetailResponse:
         recurrence=task.recurrence,
         source=task.source,
         tags=[tag.name for tag in task.tags] if task.tags else [],
+        outcome_id=task.outcome_id,
         created_at=task.created_at,
         updated_at=task.updated_at,
         subtasks=[
@@ -657,6 +678,7 @@ def get_task_detail_response(db: Session, task: Task) -> TaskDetailResponse:
                 recurrence=st.recurrence,
                 source=st.source,
                 tags=[tag.name for tag in st.tags] if st.tags else [],
+                outcome_id=st.outcome_id,
                 created_at=st.created_at,
                 updated_at=st.updated_at,
             )

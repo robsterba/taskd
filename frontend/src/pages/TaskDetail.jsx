@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import { tagChipStyle } from '../utils/tagColors'
 import { apiFetch } from '../utils/api'
@@ -113,6 +113,7 @@ function TaskDetail({
   onNavigateBack
 }) {
   const { taskId } = useParams()
+  const navigate = useNavigate()
   const [task, setTask] = useState(null)
   const [editing, setEditing] = useState(false)
   const [editData, setEditData] = useState({})
@@ -120,8 +121,28 @@ function TaskDetail({
   const [newTagName, setNewTagName] = useState('')
   const [loading, setLoading] = useState(false)
   const [copiedKey, setCopiedKey] = useState(null)
+  const [outcomeName, setOutcomeName] = useState(null)
 
   const API_BASE = '/api/v1'
+
+  // Resolve the outcome link chip: tasks carry outcome_id, the name
+  // lives on the outcome
+  useEffect(() => {
+    if (!task?.outcome_id) {
+      setOutcomeName(null)
+      return
+    }
+    let cancelled = false
+    apiFetch(`${API_BASE}/outcomes`)
+      .then(res => (res.ok ? res.json() : { outcomes: [] }))
+      .then(data => {
+        if (cancelled) return
+        const outcome = (data.outcomes || []).find(o => o.id === task.outcome_id)
+        setOutcomeName(outcome ? outcome.name : null)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [task?.outcome_id, API_BASE])
 
   const handleCopy = useCallback(async (key, value) => {
     try {
@@ -484,6 +505,19 @@ function TaskDetail({
             <label>Source:</label>
             <span>{task.source || 'api'}</span>
           </div>
+
+          {task.outcome_id && (
+            <div className="meta-group">
+              <label>Outcome:</label>
+              <button
+                className="outcome-link-chip"
+                onClick={() => navigate(`/outcomes/${task.outcome_id}`)}
+                title="Open the outcome this task belongs to"
+              >
+                {outcomeName || 'View outcome'}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="task-detail-section">

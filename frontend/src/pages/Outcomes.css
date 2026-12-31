@@ -1,0 +1,305 @@
+/**
+ * Outcomes page styles.
+ * Colors and effects come from the theme tokens in index.css.
+ */
+
+.outcomes-page {
+  max-width: 860px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 0 16px 32px;
+}
+
+.oc-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.oc-title {
+  margin: 0;
+}
+
+.oc-toolbar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.oc-subtitle {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  margin: 4px 0 20px;
+}
+
+/* Primary action button */
+.oc-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: none;
+}
+.oc-primary:hover {
+  background: var(--accent-hover);
+}
+
+/* Outcome cards */
+.oc-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.oc-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+  padding: 16px;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.oc-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.oc-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.oc-card-name {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.oc-status-badge {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  background: var(--bg-surface-alt);
+}
+.oc-status-badge.active {
+  color: var(--success);
+  border-color: var(--success);
+}
+.oc-status-badge.achieved {
+  color: var(--info);
+  border-color: var(--info);
+}
+.oc-status-badge.paused {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+.oc-status-badge.abandoned {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.oc-card-progress {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.oc-card-progress .progress {
+  flex: 1;
+}
+.oc-progress-label {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.oc-overdue-count {
+  color: var(--danger);
+}
+
+.oc-card-target {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+/* Import dialog */
+.oc-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 16px;
+}
+
+.oc-dialog {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 20px;
+}
+.oc-dialog h2 {
+  margin: 0 0 6px;
+}
+
+.oc-dialog-hint {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  margin: 0 0 12px;
+}
+
+.oc-plan-input {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  resize: vertical;
+}
+
+.oc-dialog-actions-row {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.oc-file-label {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.oc-file-label input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.oc-import-error {
+  margin: 10px 0;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  background: var(--bg-inset);
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+.oc-import-error pre {
+  margin: 0;
+  padding: 10px;
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+
+/* Preview */
+.oc-preview {
+  margin-top: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-surface-alt);
+  padding: 12px;
+}
+
+.oc-preview-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+.oc-preview-target {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.oc-preview-counts {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+.oc-preview-counts strong {
+  color: var(--text-primary);
+}
+.oc-preview-counts .oc-skipped strong {
+  color: var(--warning);
+}
+.oc-preview-counts .oc-total strong {
+  color: var(--accent);
+}
+
+.oc-preview-warnings {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: var(--warning);
+  font-size: 0.85rem;
+}
+
+.oc-preview-items {
+  max-height: 240px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 6px;
+}
+
+.oc-preview-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 0.85rem;
+}
+.oc-preview-item.skipped {
+  color: var(--text-disabled);
+  text-decoration: line-through;
+}
+
+.oc-kind-chip {
+  flex-shrink: 0;
+  width: 64px;
+  text-align: center;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+}
+.oc-kind-chip.habit {
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+.oc-kind-chip.milestone {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.oc-item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oc-item-due {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.oc-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}

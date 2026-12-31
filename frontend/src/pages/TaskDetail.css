@@ -524,3 +524,17 @@
   color: var(--success);
   font-size: 0.75rem;
 }
+
+/* Outcome link chip on the task detail meta grid */
+.outcome-link-chip {
+  background: var(--highlight-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  padding: 2px 12px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.outcome-link-chip:hover {
+  background: var(--highlight);
+}

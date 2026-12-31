@@ -52,6 +52,7 @@ def _task_json_response(task, headers=None):
         recurrence=task.recurrence,
         source=task.source,
         tags=[tag.name for tag in task.tags] if task.tags else [],
+        outcome_id=task.outcome_id,
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
@@ -123,6 +124,7 @@ def list_tasks_endpoint(
                 recurrence=task.recurrence,
                 source=task.source,
                 tags=tag_names,
+                outcome_id=task.outcome_id,
                 created_at=task.created_at,
                 updated_at=task.updated_at,
             )
@@ -156,6 +158,7 @@ def create_task_endpoint(
             recurrence=task.recurrence,
             source=task.source,
             tags=[tag.name for tag in task.tags] if task.tags else [],
+            outcome_id=task.outcome_id,
             created_at=task.created_at,
             updated_at=task.updated_at,
         )
@@ -198,6 +201,7 @@ def get_changed_tasks_endpoint(
                 recurrence=task.recurrence,
                 source=task.source,
                 tags=tag_names,
+                outcome_id=task.outcome_id,
                 created_at=task.created_at,
                 updated_at=task.updated_at,
             )

@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Routes, Route, useNavigate } from 'react-router-dom'
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import TaskList from './pages/TaskList'
 import TaskDetail from './pages/TaskDetail'
 import NotFound from './pages/NotFound'
 import IntegrationView from './pages/IntegrationView'
+import Outcomes from './pages/Outcomes'
+import OutcomeDetail from './pages/OutcomeDetail'
 import Settings from './components/Settings'
 import Login from './components/Login'
 import Toast from './components/Toast'
@@ -13,6 +15,8 @@ import './index.css'
 import './pages/TaskList.css'
 import './pages/TaskDetail.css'
 import './pages/IntegrationView.css'
+import './pages/Outcomes.css'
+import './pages/OutcomeDetail.css'
 import './pages/NotFound.css'
 import './components/Login.css'
 import './components/Toast.css'
@@ -66,6 +70,8 @@ function App() {
   const [appVersion, setAppVersion] = useState('')
   const [needsAuth, setNeedsAuth] = useState(false)
   const navigate = useNavigate()
+  const location = useLocation()
+  const onOutcomesRoute = location.pathname.startsWith('/outcomes')
 
   const API_BASE = '/api/v1'
 
@@ -332,25 +338,35 @@ function App() {
         {error && <div className="error-banner">{error}</div>}
       </header>
 
-      {visibleIntegrations.length > 0 && (
-        <nav className="view-tabs" aria-label="Task views">
+      <nav className="view-tabs" aria-label="Task views">
+        <button
+          className={`view-tab ${activeTab === 'main' && !onOutcomesRoute ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('main')
+            navigate('/')
+          }}
+        >
+          Tasks
+        </button>
+        {visibleIntegrations.map(integration => (
           <button
-            className={`view-tab ${activeTab === 'main' ? 'active' : ''}`}
-            onClick={() => setActiveTab('main')}
+            key={integration.source}
+            className={`view-tab ${activeTab === integration.source && !onOutcomesRoute ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab(integration.source)
+              navigate('/')
+            }}
           >
-            Tasks
+            {integration.label || integration.source}
           </button>
-          {visibleIntegrations.map(integration => (
-            <button
-              key={integration.source}
-              className={`view-tab ${activeTab === integration.source ? 'active' : ''}`}
-              onClick={() => setActiveTab(integration.source)}
-            >
-              {integration.label || integration.source}
-            </button>
-          ))}
-        </nav>
-      )}
+        ))}
+        <button
+          className={`view-tab ${onOutcomesRoute ? 'active' : ''}`}
+          onClick={() => navigate('/outcomes')}
+        >
+          Outcomes
+        </button>
+      </nav>
 
       <main className="app-main">
         <Routes>
@@ -396,6 +412,27 @@ function App() {
                 onDeleteTask={deleteTask}
                 onCompleteTask={completeTask}
                 onNavigateBack={() => navigate('/')}
+              />
+            }
+          />
+          <Route
+            path="/outcomes"
+            element={
+              <Outcomes
+                onViewOutcome={(id) => navigate(`/outcomes/${id}`)}
+                showToast={showToast}
+                onTasksChanged={refreshData}
+              />
+            }
+          />
+          <Route
+            path="/outcomes/:outcomeId"
+            element={
+              <OutcomeDetail
+                onNavigateBack={() => navigate('/outcomes')}
+                onViewTask={(taskId) => navigate(`/tasks/${taskId}`)}
+                onTasksChanged={refreshData}
+                showToast={showToast}
               />
             }
           />

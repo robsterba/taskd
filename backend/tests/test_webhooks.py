@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -221,12 +222,18 @@ def test_complete_endpoint_emits_completed(client, capture_sends):
 
 
 def test_complete_recurring_emits_completed_and_created(client, capture_sends):
+    # Due tomorrow so the completion is on time; the next occurrence is
+    # due the day after (spawned from the due date, not completion time)
+    due = (datetime.now(timezone.utc) + timedelta(days=1)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    next_due = (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%d")
     task = client.post(
         "/api/v1/tasks",
         json={
             "name": "Water plants",
             "recurrence": {"interval": "daily", "interval_count": 1},
-            "due_date": "2026-09-28T00:00:00Z",
+            "due_date": due,
         },
     ).json()
     register_webhook(client, events=["task.completed", "task.created"])
@@ -238,7 +245,7 @@ def test_complete_recurring_emits_completed_and_created(client, capture_sends):
     spawned = json.loads(capture_sends[1].body)["task"]
     assert spawned["name"] == "Water plants"
     assert spawned["status"] == "todo"
-    assert spawned["due_date"].startswith("2026-09-29")
+    assert spawned["due_date"].startswith(next_due)
 
 
 def test_deleted_event_payload_has_subtasks(client, capture_sends):

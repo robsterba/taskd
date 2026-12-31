@@ -13,6 +13,7 @@ from .auth import require_api_key
 from .routers.tasks import router as tasks_router
 from .routers.tags import router as tags_router
 from .routers.webhooks import router as webhooks_router
+from .routers.outcomes import router as outcomes_router
 from .routers.system import router as system_router
 from .services.webhook_service import start_worker, stop_worker
 from .version import get_version
@@ -51,6 +52,7 @@ app.include_router(system_router)
 app.include_router(tasks_router, dependencies=[Depends(require_api_key)])
 app.include_router(tags_router, dependencies=[Depends(require_api_key)])
 app.include_router(webhooks_router, dependencies=[Depends(require_api_key)])
+app.include_router(outcomes_router, dependencies=[Depends(require_api_key)])
 
 
 # Serve static files for React frontend

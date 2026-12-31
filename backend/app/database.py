@@ -1,7 +1,7 @@
 """Database configuration and session management."""
 
 import os
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # Get data directory from environment variable, default to a relative path
@@ -48,6 +48,32 @@ def get_db():
         db.close()
 
 
+def ensure_schema(engine) -> None:
+    """Lightweight in-place schema migration on startup.
+
+    create_all only creates missing tables; it never alters existing
+    ones. Add columns introduced after the initial schema here so
+    existing databases keep working without a migration framework.
+    """
+    inspector = inspect(engine)
+    if "tasks" not in inspector.get_table_names():
+        return
+
+    columns = {c["name"] for c in inspector.get_columns("tasks")}
+    if "outcome_id" not in columns:
+        # SQLite ALTER TABLE cannot add the REFERENCES clause portably
+        # for existing rows; task-outcome unlinking is handled at the
+        # service level, so a plain indexed column is enough.
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE tasks ADD COLUMN outcome_id VARCHAR(36)"))
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_tasks_outcome_id ON tasks (outcome_id)"
+                )
+            )
+
+
 def init_db():
-    """Initialize database tables."""
+    """Initialize database tables and run lightweight migrations."""
     Base.metadata.create_all(bind=engine)
+    ensure_schema(engine)

@@ -1,0 +1,165 @@
+/**
+ * Outcome detail page styles.
+ * Colors and effects come from the theme tokens in index.css.
+ */
+
+.outcome-detail {
+  max-width: 860px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 0 16px 32px;
+}
+
+.od-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.od-title-block {
+  flex: 1;
+  min-width: 0;
+}
+
+.od-name {
+  margin: 0 0 6px;
+  font-size: 1.4rem;
+}
+
+.od-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.od-status-select {
+  width: auto;
+  padding: 4px 8px;
+}
+.od-status-select.active { color: var(--success); }
+.od-status-select.paused { color: var(--warning); }
+.od-status-select.achieved { color: var(--info); }
+.od-status-select.abandoned { color: var(--danger); }
+
+.od-target {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.od-delete {
+  color: var(--danger);
+  border-color: var(--danger);
+  margin-left: auto;
+}
+.od-delete:hover {
+  background: var(--danger);
+  color: var(--text-primary);
+}
+
+.od-summary {
+  margin: 14px 0 6px;
+}
+
+.od-progress-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.od-progress-block .progress {
+  flex: 1;
+}
+.od-progress-label {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.od-overdue-count {
+  color: var(--danger);
+}
+
+.od-section {
+  margin-top: 22px;
+}
+.od-section h2 {
+  font-size: 1.05rem;
+  margin: 0 0 8px;
+}
+
+.od-criteria {
+  margin: 0;
+  padding-left: 20px;
+}
+.od-criteria li {
+  margin: 4px 0;
+}
+
+.od-description {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.od-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.od-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.od-row:hover {
+  background: var(--bg-surface-alt);
+}
+.od-row.done .od-row-name {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+.od-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.od-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.od-until {
+  color: var(--text-disabled);
+  font-size: 0.8rem;
+}
+
+.od-done-count {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--accent);
+  background: var(--highlight-soft);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.od-resources {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.od-resource-cost {
+  color: var(--text-secondary);
+}

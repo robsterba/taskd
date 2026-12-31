@@ -56,7 +56,8 @@ A lightweight, self-hosted task management application with REST API and web GUI
 - **Task Management**: Create, read, update, delete tasks with full CRUD support
 - **Tags**: Auto-created, case-insensitive tags with color support
 - **Subtasks**: One-level deep subtask nesting
-- **Recurring Tasks**: Simple daily/weekly/monthly recurrence rules
+- **Recurring Tasks**: Daily/weekly/monthly/yearly recurrence rules with overdue roll-forward and optional end dates
+- **Outcome Plans**: Import an AI-authored plan and track it as daily/weekly/monthly tasks against a defined outcome — small plans or year-long ones (see [Outcome Plans](#outcome-plans))
 - **Filtering**: Filter by status, priority, tag, due date, or search text
 - **Sorting**: Sort by created, updated, due date, priority, or name
 - **Web GUI**: Responsive React frontend served from the same container
@@ -70,6 +71,27 @@ A lightweight, self-hosted task management application with REST API and web GUI
 - **Theme Support**: Light theme plus two dark themes (Blue and AMOLED Black) with system preference detection
 
 ## GUI Features
+
+### Outcome Plans
+
+An outcome is a targeted result you want to reach — "become fluent in Spanish this year", "ship a side project by June" — pursued through a structured plan of recurring habits, milestones, and one-off tasks. The plan itself is authored outside taskd (typically with an AI assistant's help); taskd provides the format, imports the plan, and turns it into trackable tasks.
+
+The flow:
+
+1. Open the **Outcomes** tab and click **Download template** to get the reference plan format (a filled example plan). **Copy AI prompt** puts a ready-to-paste prompt — template and format rules included — on your clipboard; hand it to your chatbot with your goal.
+2. The AI produces a plan in exactly that format. Back in taskd, click **Import plan**, paste it (or load the file), and **Preview** shows precisely what will be created — counts, due dates, and any warnings — without saving anything.
+3. **Import** creates the outcome and its tasks. Habits, milestones, and tasks all land in your main task list like ordinary tasks (completing them from Home Assistant or n8n works as usual); the Outcomes page rolls up progress per outcome.
+
+How the plan maps onto tasks:
+
+- **habits** become recurring tasks. taskd keeps *one* active occurrence of each and rolls it forward as you complete it — completing an overdue daily occurrence skips the missed days and lands the next one tomorrow, and weekly habits keep their weekday. Habits can be bounded in time (`start`/`end`); a habit without an `end` is bounded by the plan's `target_date`.
+- **milestones** become dated one-off tasks (auto-tagged `milestone` plus any tags the plan gives them, e.g. `q1`).
+- **tasks** become ordinary one-off tasks.
+- Every item carries the plan's tags (so the `spanish` tag filters a whole outcome) and the `outcome` source. Deleting an outcome keeps its tasks, just unlinked.
+
+Plans resolve dates against their `start_date`: absolute (`2027-03-31`) or relative (`{months: 3}`, `{weeks: 6}`, `{days: 7}`), so a plan is reusable whenever you import it. Importing a plan twice is rejected — outcome names are unique.
+
+The Outcomes page shows each outcome as a card with a progress bar (completed vs. total plan items), target date, and status (active / paused / achieved / abandoned). The outcome detail view groups habits by cadence with per-habit completion counts (e.g. `×34`), lists milestones and tasks with due dates, and renders the plan description, success criteria, and resource stack.
 
 ### Theme Toggle
 
@@ -133,6 +155,14 @@ docker run -d \
 - `PATCH /api/v1/tags/{name}` - Update a tag
 - `DELETE /api/v1/tags/{name}` - Delete a tag
 
+### Outcomes
+- `GET /api/v1/outcomes` - List outcomes with progress summaries
+- `GET /api/v1/outcomes/{id}` - One outcome with its habits, milestones, and tasks
+- `PATCH /api/v1/outcomes/{id}` - Update an outcome (name, status, dates, success criteria)
+- `DELETE /api/v1/outcomes/{id}` - Delete an outcome (tasks are kept, unlinked)
+- `POST /api/v1/outcomes/import?dry_run=true` - Import an outcome plan (YAML or JSON body); with `dry_run=true`, validate and preview without creating anything
+- `GET /api/v1/outcomes/template` - The reference plan template (YAML)
+
 ### Webhooks
 - `GET /api/v1/webhooks` - List registered webhooks
 - `POST /api/v1/webhooks` - Register a webhook
@@ -171,7 +201,8 @@ docker run -d \
 | priority | enum | no | medium | low, medium, high, urgent |
 | due_date | datetime | no | - | ISO 8601 UTC |
 | parent_task_id | string (UUID) | no | - | For subtasks |
-| recurrence | object | no | - | `{interval, interval_count}` |
+| outcome_id | string (UUID) | no | - | Outcome this task belongs to (set by plan import) |
+| recurrence | object | no | - | `{interval, interval_count, until?}` |
 | source | string | auto | api | Creation source |
 | tags | array | no | - | List of tag names |
 | created_at | datetime | auto | - | UTC timestamp |
@@ -181,12 +212,13 @@ docker run -d \
 
 ```json
 {
-  "interval": "daily" | "weekly" | "monthly",
-  "interval_count": 1
+  "interval": "daily" | "weekly" | "monthly" | "yearly",
+  "interval_count": 1,
+  "until": "2027-03-31"
 }
 ```
 
-When a recurring task is marked as done, the next occurrence is automatically created.
+When a recurring task is marked as done, the next occurrence is automatically created. The next occurrence anchors to the previous due date and rolls forward in whole intervals until it lands on a future day — so completing an overdue daily task skips the missed days instead of chaining them, and a weekly task keeps its weekday. The optional `until` date (set by outcome plan imports for time-bounded habits) ends the chain: once the next occurrence would fall past it, no new one spawns.
 
 ## Quick Add Syntax
 
@@ -411,11 +443,13 @@ taskd/
 │       ├── routers/
 │       │   ├── __init__.py
 │       │   ├── tasks.py
-│       │   └── tags.py
+│       │   ├── tags.py
+│       │   └── outcomes.py
 │       ├── services/
 │       │   ├── __init__.py
 │       │   ├── task_service.py
-│       │   └── tag_service.py
+│       │   ├── tag_service.py
+│       │   └── outcome_service.py
 │       └── utils/
 │           ├── __init__.py
 │           └── recurrence.py

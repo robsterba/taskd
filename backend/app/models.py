@@ -97,6 +97,42 @@ class WebhookDelivery(Base):
     webhook = relationship("Webhook", back_populates="deliveries")
 
 
+class Outcome(Base):
+    __tablename__ = "outcomes"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    name = Column(String(500), nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    # active | achieved | paused | abandoned
+    status = Column(
+        Enum("active", "achieved", "paused", "abandoned", name="outcome_status"),
+        nullable=False,
+        default="active",
+    )
+    start_date = Column(DateTime(timezone=True), nullable=True)
+    target_date = Column(DateTime(timezone=True), nullable=True, index=True)
+    # List of strings: what "done" means for this outcome
+    success_criteria = Column(JSON, nullable=False, default=list)
+    # List of {name, role, cost} dicts: the plan's tool/resource stack
+    resources = Column(JSON, nullable=False, default=list)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=datetime.now(timezone.utc),
+    )
+
+    # No cascade: deleting an outcome keeps its tasks (the service unlinks
+    # them first; the column-level SET NULL covers direct deletes on
+    # databases where the FK exists)
+    tasks = relationship("Task", back_populates="outcome")
+
+    def __repr__(self):
+        return f"Outcome(id={self.id}, name={self.name}, status={self.status})"
+
+
 class Task(Base):
     __tablename__ = "tasks"
 
@@ -117,6 +153,12 @@ class Task(Base):
     parent_task_id = Column(
         String(36),
         ForeignKey("tasks.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    outcome_id = Column(
+        String(36),
+        ForeignKey("outcomes.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
@@ -141,6 +183,7 @@ class Task(Base):
     subtasks = relationship(
         "Task", back_populates="parent_task", cascade="all, delete-orphan"
     )
+    outcome = relationship("Outcome", back_populates="tasks")
     tags = relationship(
         "Tag", secondary="task_tag", back_populates="tasks", lazy="selectin"
     )
