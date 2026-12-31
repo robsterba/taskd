@@ -213,6 +213,11 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=1024)
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=1024)
+    new_password: str = Field(..., min_length=8, max_length=1024)
+
+
 class UserCreate(BaseModel):
     username: str = Field(
         ..., min_length=1, max_length=255, pattern=r"^[a-zA-Z0-9_.-]+$"

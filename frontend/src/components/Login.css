@@ -42,3 +42,25 @@
 .login-submit {
   justify-content: center;
 }
+
+.login-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.login-link {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.login-link:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}

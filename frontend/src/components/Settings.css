@@ -132,3 +132,201 @@
 .integration-add input[type="text"] {
   flex: 1;
 }
+
+/* --- Account / users / tokens --- */
+
+.settings-error {
+  color: var(--danger);
+  font-size: 0.85rem;
+  margin: 4px 0 0;
+}
+
+.settings-notice {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  margin: 4px 0 0;
+}
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-form input {
+  width: 100%;
+}
+
+.account-form button {
+  align-self: flex-start;
+}
+
+/* Users panel */
+.user-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.user-row:last-of-type {
+  border-bottom: none;
+}
+
+.user-id {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.user-name {
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.user-display {
+  color: var(--text-secondary);
+}
+
+.user-flags {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.user-flag {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+}
+
+.user-flag.admin {
+  color: var(--text-primary);
+  border-color: var(--accent-border);
+}
+
+.user-flag.inactive {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.user-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.user-actions button {
+  font-size: 0.8rem;
+  padding: 4px 8px;
+}
+
+.user-deactivate {
+  color: var(--danger);
+}
+
+.user-create {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.user-create input[type="text"],
+.user-create input[type="password"] {
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 0.9rem;
+}
+
+.user-create .settings-checkbox {
+  align-self: center;
+}
+
+.user-create button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* Tokens panel */
+.token-reveal {
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.token-reveal-hint {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+
+.token-reveal-hint code {
+  background: var(--bg-inset);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.token-reveal-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.token-value {
+  flex: 1;
+  font-size: 0.8rem;
+  word-break: break-all;
+  background: var(--bg-inset);
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+
+.token-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.token-row:last-of-type {
+  border-bottom: none;
+}
+
+.token-name {
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.token-used {
+  flex: 1;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.token-revoke {
+  font-size: 0.8rem;
+  color: var(--danger);
+}
+
+.token-create {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.token-create input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 0.9rem;
+}

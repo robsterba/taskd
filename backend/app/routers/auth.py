@@ -22,6 +22,7 @@ from ..auth import (
 from ..database import get_db
 from ..models import AuthSession, AuthToken, Outcome, Task, User, Webhook
 from ..schemas import (
+    ChangePasswordRequest,
     CurrentUserResponse,
     LoginRequest,
     TokenCreate,
@@ -150,6 +151,24 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     if cookie:
         delete_session(db, cookie)
     clear_session_cookie(response)
+    return {"ok": True}
+
+
+@router.post("/change-password")
+def change_password(
+    data: ChangePasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Self-service password change for the logged-in user."""
+    current = _require_real_user(request, db)
+    user = db.get(User, current.id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid or missing credentials")
+    if not verify_password(data.current_password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+    user.password_hash = hash_password(data.new_password)
+    db.commit()
     return {"ok": True}
 
 

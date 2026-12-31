@@ -270,6 +270,38 @@ def test_admin_can_reset_password(make_client):
     assert res.status_code == 200
 
 
+def test_self_service_password_change(make_client):
+    admin = make_client()
+    _bootstrap(admin)
+    _create_user(admin, "alice")
+    alice = make_client()
+    alice.post(
+        "/api/v1/auth/login", json={"username": "alice", "password": "password123"}
+    )
+    # Wrong current password is rejected
+    res = alice.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "wrong-wrong", "new_password": "changed-pass"},
+    )
+    assert res.status_code == 401
+    # Correct change works and the new password logs in
+    res = alice.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "password123", "new_password": "changed-pass"},
+    )
+    assert res.status_code == 200
+    fresh = make_client()
+    assert (
+        fresh.post(
+            "/api/v1/auth/login",
+            json={"username": "alice", "password": "changed-pass"},
+        ).status_code
+        == 200
+    )
+    # The old session survives the password change (only logout revokes it)
+    assert alice.get("/api/v1/tasks").status_code == 200
+
+
 def test_deactivation_invalidates_sessions(make_client):
     admin = make_client()
     _bootstrap(admin)

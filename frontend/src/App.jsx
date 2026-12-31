@@ -8,6 +8,7 @@ import Outcomes from './pages/Outcomes'
 import OutcomeDetail from './pages/OutcomeDetail'
 import Settings from './components/Settings'
 import Login from './components/Login'
+import SetupModal from './components/SetupModal'
 import Toast from './components/Toast'
 import { apiFetch, UNAUTHORIZED_EVENT } from './utils/api'
 import './App.css'
@@ -19,6 +20,7 @@ import './pages/Outcomes.css'
 import './pages/OutcomeDetail.css'
 import './pages/NotFound.css'
 import './components/Login.css'
+import './components/SetupModal.css'
 import './components/Toast.css'
 
 const SETTINGS_STORAGE_KEY = 'taskd:settings'
@@ -69,13 +71,50 @@ function App() {
   })
   const [appVersion, setAppVersion] = useState('')
   const [needsAuth, setNeedsAuth] = useState(false)
+  const [me, setMe] = useState({ checked: false })
+  const [showSetup, setShowSetup] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
   const onOutcomesRoute = location.pathname.startsWith('/outcomes')
 
   const API_BASE = '/api/v1'
 
-  // Show the login screen whenever the API rejects our key
+  const fetchMe = async () => {
+    try {
+      const res = await apiFetch('/api/v1/auth/me')
+      const data = await res.json()
+      setMe({ ...data, checked: true })
+    } catch {
+      setMe({ checked: true })
+    }
+  }
+
+  // Who am I? Decides whether the login screen, the first-run setup
+  // prompt, or the app itself renders.
+  useEffect(() => {
+    fetchMe()
+  }, [])
+
+  const handleLogout = async () => {
+    try {
+      await apiFetch('/api/v1/auth/logout', { method: 'POST' })
+    } catch {
+      // Even if the call fails, drop to the login screen locally
+    }
+    setMe({ checked: true })
+    setNeedsAuth(true)
+  }
+
+  const handleSetupDone = () => {
+    setShowSetup(false)
+    setNeedsAuth(false)
+    fetchMe()
+    fetchTasks()
+    fetchTags()
+    fetchSources()
+  }
+
+  // Show the login screen whenever the API rejects our credentials
   useEffect(() => {
     const onUnauthorized = () => setNeedsAuth(true)
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
@@ -85,6 +124,7 @@ function App() {
   const handleLoginSuccess = () => {
     setNeedsAuth(false)
     setError(null)
+    fetchMe()
     fetchTasks()
     fetchTags()
     fetchSources()
@@ -306,20 +346,51 @@ function App() {
     }
   }
 
-  if (needsAuth) {
+  // Unknown identity until /auth/me answers; then gate on it. Legacy
+  // anonymous mode (anonymous_admin) runs without sign-in.
+  const showLogin =
+    needsAuth || (me.checked && !me.authenticated && !me.anonymous_admin)
+
+  if (!me.checked) {
+    return null
+  }
+
+  if (showLogin) {
     return <Login onSuccess={handleLoginSuccess} />
   }
 
   return (
     <div className="app">
       <Toast toasts={toasts} onDismiss={dismissToast} />
+      {showSetup && (
+        <SetupModal onClose={() => setShowSetup(false)} onSuccess={handleSetupDone} />
+      )}
       <header className="app-header">
         <div className="header-left">
           <h1 onClick={() => navigate('/')}>taskd</h1>
           {appVersion && <span className="version-badge">v{appVersion}</span>}
         </div>
         <div className="header-actions">
-          <Settings settings={settings} onChange={handleSettingsChange} sources={sources} />
+          {me.setup_required && me.anonymous_admin && (
+            <button className="setup-cta" onClick={() => setShowSetup(true)}>
+              Enable accounts
+            </button>
+          )}
+          {me.user && (
+            <span
+              className="user-chip"
+              title={me.user.display_name || me.user.username}
+            >
+              {me.user.display_name || me.user.username}
+              {me.user.is_admin && <span className="user-chip-role">admin</span>}
+            </span>
+          )}
+          {me.user && (
+            <button className="logout-button" onClick={handleLogout}>
+              Log out
+            </button>
+          )}
+          <Settings settings={settings} onChange={handleSettingsChange} sources={sources} me={me} />
           <button
             className="theme-toggle"
             onClick={toggleTheme}

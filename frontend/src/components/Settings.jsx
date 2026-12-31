@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import Webhooks from './Webhooks'
+import AccountPanel from './AccountPanel'
+import TokensPanel from './TokensPanel'
+import UsersPanel from './UsersPanel'
 import './Settings.css'
 
 const REFRESH_INTERVAL_OPTS = [
@@ -16,12 +19,14 @@ const DARK_THEME_OPTS = [
   { value: 'amoled', label: 'AMOLED Black' }
 ]
 
-function Settings({ settings, onChange, sources = [] }) {
+function Settings({ settings, onChange, sources = [], me }) {
   const [open, setOpen] = useState(false)
   const [newSource, setNewSource] = useState('')
   const [newLabel, setNewLabel] = useState('')
 
   const integrations = settings.integrations || []
+  const user = me?.user
+  const isAdmin = !!user?.is_admin
 
   const updateIntegrations = (next) => {
     onChange({ ...settings, integrations: next })
@@ -173,7 +178,10 @@ function Settings({ settings, onChange, sources = [] }) {
             </p>
           </div>
 
-          <Webhooks />
+          {user && <AccountPanel />}
+          {user && <TokensPanel />}
+          {isAdmin && <UsersPanel currentUser={user} />}
+          {isAdmin && <Webhooks />}
         </div>
       )}
     </div>

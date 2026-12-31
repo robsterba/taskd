@@ -40,6 +40,60 @@
   gap: 12px;
 }
 
+/* Signed-in user identity */
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  padding: 4px 10px;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-chip-role {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+
+.logout-button {
+  background: transparent;
+  border: 1px solid var(--border-default);
+  padding: 6px 12px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.logout-button:hover {
+  background-color: var(--bg-surface-alt);
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+/* First-run invitation while the server runs in anonymous mode */
+.setup-cta {
+  background: transparent;
+  border: 1px dashed var(--accent-border);
+  padding: 6px 12px;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.setup-cta:hover {
+  background-color: var(--bg-surface-alt);
+}
+
 /* Error banner animation */
 .error-banner {
   animation: slideIn 0.3s ease-out;
