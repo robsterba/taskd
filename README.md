@@ -62,13 +62,14 @@ A lightweight, self-hosted task management application with REST API and web GUI
 - **Due-Horizon Chips**: All / Today / This week / Later quick filters with live counts on the main list; overdue and undated tasks count as today's work
 - **Sorting**: Sort by created, updated, due date, priority, or name
 - **Web GUI**: Responsive React frontend served from the same container
+- **Multi-User**: Password accounts with per-user data isolation, an admin role, and per-user API tokens — your family signs in and sees only their own tasks and outcomes (see [Multi-User Support](#multi-user-support))
 - **Integration Views**: Tasks created by integrations (e.g. docker-update-checker) get their own read-oriented GUI tab — summary strip, search, and one collapsible card per host — instead of cluttering the main list
 - **Deployment Triggers**: Completing a docker-update-checker image row fires the matching Semaphore stack-update job (per stack; host-level for the parent task), with a toast confirming the triggered job. Completions by the integration itself never trigger; failures block the completion.
 - **API**: Full REST API with OpenAPI documentation at `/docs`
 - **Home Assistant**: Native to-do list integration via [ha-taskd](https://github.com/robsterba/ha-taskd)
 - **n8n**: API endpoints purpose-built for workflow automation
 - **Webhooks**: Push task events to external URLs with HMAC-SHA256 signatures
-- **Authentication**: Optional API key auth via `TASKD_API_KEY` (off by default)
+- **Authentication**: Password sign-in with session cookies, personal API tokens, and the legacy `TASKD_API_KEY` gate for single-user setups; login throttling on by default
 - **Theme Support**: Light theme plus two dark themes (Blue and AMOLED Black) with system preference detection
 
 ## GUI Features
@@ -175,13 +176,26 @@ docker run -d \
 - `GET /api/v1/outcomes/template` - The reference plan template (YAML)
 
 ### Webhooks
-- `GET /api/v1/webhooks` - List registered webhooks
-- `POST /api/v1/webhooks` - Register a webhook
-- `GET /api/v1/webhooks/{id}` - Get a single webhook
-- `PATCH /api/v1/webhooks/{id}` - Update a webhook
-- `DELETE /api/v1/webhooks/{id}` - Delete a webhook
-- `POST /api/v1/webhooks/{id}/test` - Send a test event to the webhook URL
-- `GET /api/v1/webhooks/{id}/deliveries` - List recent deliveries
+- `GET /api/v1/webhooks` - List registered webhooks (admin)
+- `POST /api/v1/webhooks` - Register a webhook (admin)
+- `GET /api/v1/webhooks/{id}` - Get a single webhook (admin)
+- `PATCH /api/v1/webhooks/{id}` - Update a webhook (admin)
+- `DELETE /api/v1/webhooks/{id}` - Delete a webhook (admin)
+- `POST /api/v1/webhooks/{id}/test` - Send a test event to the webhook URL (admin)
+- `GET /api/v1/webhooks/{id}/deliveries` - List recent deliveries (admin)
+
+### Authentication
+- `GET /api/v1/auth/me` - Current identity; `setup_required: true` while no accounts exist
+- `POST /api/v1/auth/bootstrap` - Create the first admin account and adopt existing data
+- `POST /api/v1/auth/login` - Password login (sets the session cookie)
+- `POST /api/v1/auth/logout` - End the session
+- `POST /api/v1/auth/change-password` - Change your own password
+- `GET /api/v1/auth/users` - List users (admin)
+- `POST /api/v1/auth/users` - Create a user (admin)
+- `PATCH /api/v1/auth/users/{id}` - Reset password / promote / demote / deactivate (admin)
+- `GET /api/v1/auth/tokens` - List your API tokens
+- `POST /api/v1/auth/tokens` - Create an API token (raw token returned once)
+- `DELETE /api/v1/auth/tokens/{id}` - Revoke a token
 
 ### Health
 - `GET /api/v1/health` - Health check
@@ -250,6 +264,7 @@ When creating tasks from n8n workflows:
 - Use the `"tags": ["automated", ...]` pattern to make automation tasks filterable in the GUI
 - Tag by workflow purpose: `"backup"`, `"monitoring"`, `"alert"`, etc.
 - To give an n8n workflow its own GUI tab (out of the main list), add its `source` under Settings, see [Integration Views](#integration-views)
+- Authenticate with a personal API token (Settings → API tokens) sent as the `X-API-Key` header; tasks the workflow creates are owned by that token's user
 
 ### Example: Creating Tasks
 
@@ -363,29 +378,82 @@ Highlights:
 
 Install it from HACS (add `robsterba/ha-taskd` as a custom repository of type Integration), restart Home Assistant, then add the **taskd** integration from Settings → Devices & Services and point it at your taskd base URL (e.g. `http://192.168.1.140:8000`).
 
-## Authentication
+## Multi-User Support
 
-taskd supports optional API key authentication for private networks. It is **off by default**; set the `TASKD_API_KEY` environment variable to enable it.
+taskd supports multiple password-protected accounts, each with fully isolated data. It is designed for a household: family members sign in and see only their own tasks, outcomes, and integrations.
 
-When enabled:
-- All `/api/v1/*` endpoints except `/health` and `/version` require an `X-API-Key` header
-- The web GUI shows a login screen and stores the key in your browser's localStorage
-- API clients (n8n, ha-taskd, scripts) add the header to each request, e.g.:
+**What each user owns privately:**
 
-```bash
-curl -H "X-API-Key: your-secret-key" http://localhost:8000/api/v1/tasks
-```
+- Tasks (including subtasks and recurring chains — the next occurrence inherits the owner), quick-add history is per browser
+- Outcomes and their plan imports; outcome names are unique per user, so two people can pursue the same-named goal independently
+- API tokens, created and revoked from Settings
+- Integration-created tasks: an integration acting with a user's token creates *that user's* tasks (docker-update-checker runs with the admin's token, so container-update rows stay in the admin's space)
+
+**Shared across users:**
+
+- **Tags** are one namespace so tag names stay consistent; the tag list shows each user their own task counts. Renaming or deleting a tag affects everyone, so those actions are admin-only
+- **Webhooks** are an instance-wide integration surface: admin-only to register and manage, and a webhook only receives events for the admin's own tasks
+
+**Roles:**
+
+- **Admin** — manages user accounts from Settings → Users (create users, reset passwords, promote/demote admins, deactivate accounts), and owns tag/webhook management
+- **User** — full control over their own tasks and outcomes, self-service password change, personal API tokens
+
+Deactivating a user keeps their tasks but locks them out immediately: sessions and API tokens stop working on the spot, and reactivation restores access. A deactivated user's history stays intact. The last active admin can never be demoted or deactivated, and an admin cannot lock out their own account.
+
+**Turning it on (the first account):**
+
+A fresh or upgraded install starts in single-user mode exactly as before — no accounts, no sign-in. The header shows an **Enable accounts** button; clicking it creates the first account, which becomes the admin and automatically takes over all existing tasks, outcomes, and webhooks. Sign-in is required from then on. You can ignore the button and keep running in single-user mode indefinitely.
+
+**Adding family members:** Settings → Users → *Add user*. They sign in with the username and password you set; they can change their own password in Settings once signed in.
+
+### Authentication
+
+How a request authenticates, in order:
+
+1. **Session cookie** — the GUI signs in with username/password and receives an HttpOnly, SameSite=Strict cookie (30-day sliding expiry). The browser never exposes the credential to JavaScript.
+2. **API token in `X-API-Key`** — personal tokens created in Settings → API tokens, shown once at creation. Use these for Home Assistant, n8n, scripts, or anything acting as a specific user.
+3. **`TASKD_API_KEY`** — the legacy single-user key. When accounts exist it maps to the first active admin, so pre-existing integrations keep working across an upgrade unchanged.
+
+Failed password logins are throttled (5 failures per username per 5 minutes lock that username out briefly). Passwords are hashed with PBKDF2-HMAC-SHA256; tokens and sessions are stored only as SHA-256 digests.
+
+While no accounts exist, the old behavior applies: with `TASKD_API_KEY` unset the API is open; with it set, every endpoint except `/health` and `/version` requires the `X-API-Key` header (the GUI's login screen offers an API-key unlock for this mode).
 
 `/health` and `/version` stay unauthenticated so container healthchecks and HA setup validation keep working. `/docs` (OpenAPI) remains unauthenticated on the assumption the server is only reachable on your LAN.
 
-To disable authentication, simply unset `TASKD_API_KEY` and restart.
+Auth API endpoints (all under `/api/v1/auth`):
+
+- `GET /auth/me` — current identity; `setup_required` is true while no accounts exist
+- `POST /auth/bootstrap` — create the first admin account and adopt existing data (only valid before any accounts exist)
+- `POST /auth/login` / `POST /auth/logout` — session cookie lifecycle
+- `POST /auth/change-password` — self-service password change
+- `POST/GET/PATCH /auth/users...` — admin-only user management
+- `POST/GET/DELETE /auth/tokens...` — personal API token management
+
+API clients switch to token auth by creating a token in Settings and sending it in the header:
+
+```bash
+curl -H "X-API-Key: t_your-personal-token" http://localhost:8000/api/v1/tasks
+```
+
+### TLS via Reverse Proxy
+
+taskd serves plain HTTP and does not terminate TLS itself. On a LAN that is fine for cookie-based auth (cookies are marked Secure-less on purpose so they work over `http://`), but if any traffic leaves the machine or you want browser padlock + `Secure` cookies, put taskd behind a TLS-terminating reverse proxy. With [Caddy](https://caddyserver.com/):
+
+```
+taskd.example.com {
+    reverse_proxy 192.168.1.140:8000
+}
+```
+
+Caddy fetches and renews certificates automatically. The same pattern works for nginx, Traefik, or HAproxy's built-in TLS mode. There is nothing taskd-side to configure; cookies are SameSite=Strict and HttpOnly either way.
 
 ## Configuration
 
 Environment variables:
 - `PORT` - HTTP port (default: 8000)
 - `DATA_DIR` - Database directory (default: /data)
-- `TASKD_API_KEY` - Optional API key. When set, all API endpoints (except `/health` and `/version`) require it in the `X-API-Key` header. Unset = no authentication.
+- `TASKD_API_KEY` - Legacy API key. Before any accounts exist it gates the API as in earlier versions; once accounts exist it acts as a token for the first active admin, so existing integrations keep working. For per-user integrations, prefer personal API tokens created in Settings.
 - `SEMAPHORE_URL` - Semaphore base URL (e.g. `http://192.168.1.13:3000`). With `SEMAPHORE_API_TOKEN`, enables deployment triggers: completing a docker-update-checker task from the GUI fires the matching Semaphore job instead of just marking bookkeeping.
 - `SEMAPHORE_API_TOKEN` - Semaphore bearer API token.
 - `SEMAPHORE_PROJECT` - Semaphore project id (default: 1).
